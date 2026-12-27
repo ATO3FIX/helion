@@ -1,0 +1,5 @@
+{
+  "provider": "formspree",
+  "endpoint": "",
+  "note": "Paste an opaque Formspree/Web3Forms/Cloudflare Worker HTTPS endpoint URL here so bug reports email the maintainer privately without exposing any email address in the repository."
+}

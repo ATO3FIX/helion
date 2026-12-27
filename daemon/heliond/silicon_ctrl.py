@@ -784,8 +784,10 @@ class ProfileManager:
 
         self._state_path = self._dir / "state.json"
         self._profiles_path = self._dir / "profiles.json"
+        self._oc_profiles_path = self._dir / "oc_profiles.json"
         self._state: Dict[str, Any] = {}
         self._user_profiles: Dict[str, Dict[str, Any]] = {}
+        self._oc_data: Dict[str, Any] = {"startup_profile": None, "profiles": {}}
         self._load()
 
     def _ensure_dir(self) -> bool:
@@ -811,6 +813,18 @@ class ProfileManager:
                         self._user_profiles = data
                 except (OSError, json.JSONDecodeError):
                     self._user_profiles = {}
+            if self._oc_profiles_path.is_file():
+                try:
+                    data = json.loads(self._oc_profiles_path.read_text(encoding="utf-8"))
+                    if isinstance(data, dict):
+                        profs = data.get("profiles")
+                        startup = data.get("startup_profile")
+                        self._oc_data = {
+                            "startup_profile": str(startup) if isinstance(startup, str) and startup else None,
+                            "profiles": profs if isinstance(profs, dict) else {},
+                        }
+                except (OSError, json.JSONDecodeError):
+                    self._oc_data = {"startup_profile": None, "profiles": {}}
 
     def _save_json(self, path: Path, payload: Dict[str, Any]) -> None:
         if not self._ensure_dir():
@@ -889,3 +903,79 @@ class ProfileManager:
             del self._user_profiles[clean]
             self._save_json(self._profiles_path, self._user_profiles)
             return {"deleted": clean}
+
+    # --- Saved Overclock Profiles (with optional Run on Startup) ---
+    def list_oc_profiles(self) -> Dict[str, Any]:
+        with self._lock:
+            return {
+                "startup_profile": self._oc_data.get("startup_profile"),
+                "profiles": json.loads(json.dumps(self._oc_data.get("profiles", {}))),
+            }
+
+    def get_oc_profile(self, name: str) -> Optional[Dict[str, Any]]:
+        with self._lock:
+            profs = self._oc_data.get("profiles", {})
+            if name in profs:
+                return json.loads(json.dumps(profs[name]))
+            low = name.strip().lower()
+            for k, v in profs.items():
+                if k.lower() == low:
+                    return json.loads(json.dumps(v))
+            return None
+
+    def save_oc_profile(
+        self,
+        name: str,
+        cfg: Dict[str, Any],
+        *,
+        run_on_startup: bool = False,
+    ) -> Dict[str, Any]:
+        clean = str(name).strip()
+        if not clean:
+            raise HardwareAccessError("OC profile name cannot be empty.", code="invalid_param")
+        if len(clean) > 64:
+            raise HardwareAccessError("OC profile name must be 64 characters or fewer.", code="invalid_param")
+        with self._lock:
+            profs = self._oc_data.setdefault("profiles", {})
+            entry = json.loads(json.dumps(cfg))
+            entry["name"] = clean
+            profs[clean] = entry
+            if run_on_startup:
+                self._oc_data["startup_profile"] = clean
+            elif self._oc_data.get("startup_profile") == clean:
+                self._oc_data["startup_profile"] = None
+            self._save_json(self._oc_profiles_path, self._oc_data)
+            return {
+                "name": clean,
+                "profile": entry,
+                "startup_profile": self._oc_data.get("startup_profile"),
+                "profiles": json.loads(json.dumps(profs)),
+            }
+
+    def delete_oc_profile(self, name: str) -> Dict[str, Any]:
+        clean = str(name).strip()
+        with self._lock:
+            profs = self._oc_data.get("profiles", {})
+            if clean not in profs:
+                raise HardwareAccessError(f"Saved OC profile '{clean}' not found.", code="not_found")
+            del profs[clean]
+            if self._oc_data.get("startup_profile") == clean:
+                self._oc_data["startup_profile"] = None
+            self._save_json(self._oc_profiles_path, self._oc_data)
+            return {
+                "deleted": clean,
+                "startup_profile": self._oc_data.get("startup_profile"),
+                "profiles": json.loads(json.dumps(profs)),
+            }
+
+    def set_startup_oc_profile(self, name: Optional[str]) -> Dict[str, Any]:
+        with self._lock:
+            if not name or not str(name).strip():
+                self._oc_data["startup_profile"] = None
+            else:
+                clean = str(name).strip()
+                if clean not in self._oc_data.get("profiles", {}):
+                    raise HardwareAccessError(f"Saved OC profile '{clean}' not found.", code="not_found")
+                self._oc_data["startup_profile"] = clean
+            self._save_json(self._oc_profiles_path, self._oc_data)
+            return {"startup_profile": self._oc_data.get("startup_profile")}

@@ -81,10 +81,34 @@ DBUSMENU_INTROSPECTION_XML = """
 
 
 def _resolve_icon_info() -> tuple[str, str]:
+    if Path("/usr/share/icons/hicolor/scalable/apps/helion.svg").is_file():
+        return ("helion", "")
     for p in (Path("/opt/helion/packaging/helion.svg"), REPO_ROOT / "packaging" / "helion.svg"):
         if p.is_file():
             return ("helion", str(p.parent))
     return ("utilities-system-monitor", "")
+
+
+def is_watcher_available() -> bool:
+    """Return True if org.kde.StatusNotifierWatcher is currently owned on the session D-Bus."""
+    try:
+        from gi.repository import Gio, GLib
+
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+        res = bus.call_sync(
+            "org.freedesktop.DBus",
+            "/org/freedesktop/DBus",
+            "org.freedesktop.DBus",
+            "NameHasOwner",
+            GLib.Variant("(s)", ("org.kde.StatusNotifierWatcher",)),
+            GLib.VariantType("(b)"),
+            Gio.DBusCallFlags.NONE,
+            500,
+            None,
+        )
+        return bool(res.unpack()[0])
+    except Exception:
+        return False
 
 
 class HelionTrayIndicator:
@@ -122,6 +146,8 @@ class HelionTrayIndicator:
         return self._active
 
     def start(self) -> bool:
+        if self._active:
+            return True
         try:
             from gi.repository import Gio, GLib
         except Exception:

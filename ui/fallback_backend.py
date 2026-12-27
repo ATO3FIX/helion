@@ -224,8 +224,11 @@ class FallbackPHN1673Backend:
             "toast_notifications": True,
             "auto_restore_profile": True,
             "minimize_to_tray": True,
+            "start_minimized": False,
             "auto_check_updates": True,
         }
+        self._oc_saved_profiles: Dict[str, Dict[str, Any]] = {}
+        self._startup_oc_profile: Optional[str] = None
         self._core_targets: List[int] = [
             5400 if cid in (1, 5) else (5300 if cid < 8 else 4700)
             for cid in range(24)
@@ -792,6 +795,15 @@ class FallbackPHN1673Backend:
                 "set_game_boost",
                 "apply_community_preset",
                 "check_app_update",
+                "list_oc_profiles",
+                "save_oc_profile",
+                "load_oc_profile",
+                "delete_oc_profile",
+                "set_startup_oc_profile",
+                "get_tray_status",
+                "enable_gnome_tray",
+                "get_bug_report_preview",
+                "submit_bug_report",
             ],
         }
 
@@ -1691,15 +1703,153 @@ class FallbackPHN1673Backend:
                 return {
                     "ok": True,
                     "result": {
-                        "current_version": "3.1.0",
-                        "latest_version": "3.1.0",
+                        "current_version": "3.2.0",
+                        "latest_version": "3.2.0",
                         "update_available": False,
                         "status": "up_to_date",
-                        "release_name": "HELION v3.1.0 — Universal Linux Hardware Command Suite",
+                        "release_name": "HELION v3.2.0 — Saved OC Profiles, Tray Controls & Bug Reporter",
                         "release_notes": "Simulated update check: running latest official release.",
-                        "release_url": "https://github.com/ATO3FIX/helion/releases/tag/v3.1.0",
+                        "release_url": "https://github.com/ATO3FIX/helion/releases/tag/v3.2.0",
                         "checked_at": round(time.time(), 1),
                         "error": None,
+                    },
+                    "error": None,
+                }
+
+            if action == "list_oc_profiles":
+                return {
+                    "ok": True,
+                    "result": {
+                        "startup_profile": self._startup_oc_profile,
+                        "active_oc_profile": self._oc_preset,
+                        "profiles": copy.deepcopy(self._oc_saved_profiles),
+                    },
+                    "error": None,
+                }
+
+            if action == "save_oc_profile":
+                pname = str(params.get("name", "")).strip()
+                if not pname:
+                    return {"ok": False, "result": None, "error": "OC profile name cannot be empty."}
+                entry = {
+                    "name": pname,
+                    "description": str(params.get("description", "")).strip(),
+                    "cpu": {
+                        "pl1_w": self._rapl["pl1_w"],
+                        "pl2_w": self._rapl["pl2_w"],
+                        "pl4_w": self._rapl["pl4_w"],
+                        "tau_s": self._rapl["tau_s"],
+                        "turbo_boost": bool(self._toggles["turbo_boost"]),
+                    },
+                    "temp_limits": {
+                        "cpu_max_temp_c": self._temp_limits["cpu_max_temp_c"],
+                        "gpu_max_temp_c": self._temp_limits["gpu_max_temp_c"],
+                    },
+                    "gpu": {
+                        "core_offset_mhz": self._gpu_oc["gpu_offset_mhz"],
+                        "mem_offset_mhz": self._gpu_oc["mem_offset_mhz"],
+                        "power_limit_w": self._gpu_oc["power_limit_w"],
+                    },
+                    "igpu": copy.deepcopy(self._igpu_oc),
+                }
+                self._oc_saved_profiles[pname] = entry
+                if params.get("run_on_startup"):
+                    self._startup_oc_profile = pname
+                elif self._startup_oc_profile == pname:
+                    self._startup_oc_profile = None
+                self._oc_preset = pname
+                return {
+                    "ok": True,
+                    "result": {
+                        "name": pname,
+                        "profile": copy.deepcopy(entry),
+                        "startup_profile": self._startup_oc_profile,
+                        "profiles": copy.deepcopy(self._oc_saved_profiles),
+                    },
+                    "error": None,
+                }
+
+            if action == "load_oc_profile":
+                pname = str(params.get("name", "")).strip()
+                prof = self._oc_saved_profiles.get(pname)
+                if not prof:
+                    return {"ok": False, "result": None, "error": f"Saved OC profile '{pname}' not found."}
+                self._oc_preset = pname
+                return {
+                    "ok": True,
+                    "result": {"profile": pname, "applied": {"simulated": True}, "warnings": [], "partial": False},
+                    "error": None,
+                }
+
+            if action == "delete_oc_profile":
+                pname = str(params.get("name", "")).strip()
+                if pname not in self._oc_saved_profiles:
+                    return {"ok": False, "result": None, "error": f"Saved OC profile '{pname}' not found."}
+                del self._oc_saved_profiles[pname]
+                if self._startup_oc_profile == pname:
+                    self._startup_oc_profile = None
+                return {
+                    "ok": True,
+                    "result": {
+                        "deleted": pname,
+                        "startup_profile": self._startup_oc_profile,
+                        "profiles": copy.deepcopy(self._oc_saved_profiles),
+                    },
+                    "error": None,
+                }
+
+            if action == "set_startup_oc_profile":
+                pname = params.get("name")
+                self._startup_oc_profile = str(pname).strip() if pname else None
+                return {"ok": True, "result": {"startup_profile": self._startup_oc_profile}, "error": None}
+
+            if action == "get_tray_status":
+                return {
+                    "ok": True,
+                    "result": {
+                        "active": True,
+                        "watcher_present": True,
+                        "gnome_extension_installed": True,
+                        "gnome_extension_enabled": True,
+                        "gnome_extensions_cli": True,
+                    },
+                    "error": None,
+                }
+
+            if action == "enable_gnome_tray":
+                return {
+                    "ok": True,
+                    "result": {
+                        "active": True,
+                        "watcher_present": True,
+                        "gnome_extension_installed": True,
+                        "gnome_extension_enabled": True,
+                        "gnome_extensions_cli": True,
+                    },
+                    "error": None,
+                }
+
+            if action == "get_bug_report_preview":
+                return {
+                    "ok": True,
+                    "result": {
+                        "relay_configured": False,
+                        "diagnostics": {"helion_version": "3.2.0", "product_name": "Predator PHN16-73"},
+                        "diagnostic_text": "HELION Version: 3.2.0\nLaptop: Predator PHN16-73 (Simulated)",
+                        "github_issues_url": "https://github.com/ATO3FIX/helion/issues/new",
+                    },
+                    "error": None,
+                }
+
+            if action == "submit_bug_report":
+                return {
+                    "ok": True,
+                    "result": {
+                        "sent": False,
+                        "mode": "github_fallback",
+                        "issue_url": "https://github.com/ATO3FIX/helion/issues/new",
+                        "diagnostic_text": "HELION Version: 3.2.0\nLaptop: Predator PHN16-73 (Simulated)",
+                        "message": "Simulated mode: ready to submit via GitHub Issue or copy diagnostics.",
                     },
                     "error": None,
                 }

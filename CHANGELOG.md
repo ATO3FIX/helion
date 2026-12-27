@@ -2,6 +2,17 @@
 
 All notable changes to **HELION** are documented in this file.
 
+## [3.2.0] — Saved OC Profiles, Tray Controls, About & Bug Reporter
+### Added
+- **Saved Overclock Profiles Tab (`OC → SAVED PROFILES`)**: name, save, load, and delete complete OC snapshots (CPU PL1/PL2/PL4/Tau, Turbo Boost, per-core targets, CPU/GPU max temp limits, GPU offsets/TGP/V/F curve, and iGPU clocks) with a **"Run on Startup"** checkbox that auto-applies your chosen profile when `heliond` starts.
+- **Top-Bar System Tray & Start Minimized**: added **Start Minimized to Tray** toggle (`--minimized`), native `StatusNotifierItem` status check + 1-click GNOME AppIndicator enable button inside Settings, and custom icon resolution from `/usr/share/icons/hicolor/scalable/apps/helion.svg`.
+- **About the Developer (`ATO3FIX`) Card**: added dedicated sole-developer info card inside Settings with GitHub, Releases, and Bug Report shortcuts.
+- **Privacy-Preserving Bug Reporter (`Settings → REPORT A BUG`)**: collects anonymized system diagnostics (no hostname, IP, serials, or usernames) and submits privately through an optional opaque HTTPS relay (`packaging/bug-relay.json` / `HELION_BUG_RELAY_URL`) without ever exposing a maintainer email address — falling back cleanly to a pre-filled GitHub Issue or clipboard copy.
+
+### Fixed
+- **dGPU Staying Awake at Idle (~5W)**: replaced `lspci -D` and PCIe config-space reads (`current_link_speed`/`width`) on suspended devices with pure `pci.ids` lookup, filtered tiny idle desktop compositors (`<96 MB`) in the NVML worker so RTD3 idle backoff fires properly, and force-killed stale workers when suspended instead of calling `nvmlShutdown()`.
+- **Auto-Restore Turbo Boost**: persisted `turbo_boost` across restarts so `auto_restore_profile` restores it cleanly alongside `thermal_profile`.
+
 ## [3.1.0] — Multi-Distro Linux Release
 ### Added
 - **Universal Multi-Distro Installer (`packaging/install.sh`)**: auto-detects and installs dependencies across **Fedora / Nobara / RHEL** (`dnf`), **Arch / CachyOS / EndeavourOS / Manjaro** (`pacman`), **Ubuntu / Debian / Pop!_OS / Linux Mint** (`apt-get`), and **openSUSE Tumbleweed / Leap** (`zypper`).

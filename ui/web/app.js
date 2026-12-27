@@ -93,8 +93,12 @@
       toast_notifications: true,
       auto_restore_profile: true,
       minimize_to_tray: true,
+      start_minimized: false,
       auto_check_updates: true,
     },
+    ocSavedProfiles: {},
+    ocStartupProfile: null,
+    bugDiagText: "",
     updateInfo: null,
     updateChecking: false,
     updateBannerDismissed: false,
@@ -232,6 +236,16 @@
         return "BIOS & LVFS firmware status refreshed";
       case "check_app_update":
         return "Checked GitHub Releases for HELION updates";
+      case "save_oc_profile":
+        return `Saved OC profile: ${params.name}`;
+      case "load_oc_profile":
+        return `Applied saved OC profile: ${params.name}`;
+      case "delete_oc_profile":
+        return `Deleted saved OC profile: ${params.name}`;
+      case "set_startup_oc_profile":
+        return params.name ? `Startup OC profile set: ${params.name}` : "Startup OC profile cleared";
+      case "enable_gnome_tray":
+        return "Updated GNOME top-bar tray extension";
       case "open_url":
         return "Opened official support link in browser";
       case "set_igpu_oc":
@@ -807,7 +821,7 @@
   }
 
   function switchOcTab(tab) {
-    const valid = ["basic", "expert", "autoscan", "bench"];
+    const valid = ["basic", "expert", "autoscan", "bench", "saved"];
     const next = valid.includes(tab) ? tab : "basic";
     state.ocTab = next;
     document.querySelectorAll("#oc-mode-tabs .seg-btn").forEach((b) => {
@@ -817,6 +831,7 @@
     document.getElementById("oc-pane-expert")?.classList.toggle("active", next === "expert");
     document.getElementById("oc-pane-autoscan")?.classList.toggle("active", next === "autoscan");
     document.getElementById("oc-pane-bench")?.classList.toggle("active", next === "bench");
+    document.getElementById("oc-pane-saved")?.classList.toggle("active", next === "saved");
     if (next === "autoscan") {
       requestAnimationFrame(() => {
         if (ocScanChart) ocScanChart.resize();
@@ -828,6 +843,8 @@
       });
     } else if (next === "bench") {
       pollBenchStressStatus();
+    } else if (next === "saved") {
+      loadOcProfiles();
     }
   }
 
@@ -1695,7 +1712,137 @@
     setSwitchById("set-toggle-autorestore", s.auto_restore_profile !== false);
     setSwitchById("set-toggle-toasts", s.toast_notifications !== false);
     setSwitchById("set-toggle-tray", s.minimize_to_tray !== false);
+    setSwitchById("set-toggle-startmin", Boolean(s.start_minimized));
     setSwitchById("set-toggle-autoupdate", s.auto_check_updates !== false);
+  }
+
+  async function loadOcProfiles() {
+    const res = await apiAction("list_oc_profiles", {}, true);
+    if (res && res.ok && res.result) {
+      state.ocSavedProfiles = res.result.profiles || {};
+      state.ocStartupProfile = res.result.startup_profile || null;
+      renderOcSavedProfiles();
+    }
+  }
+
+  function renderOcSavedProfiles() {
+    const grid = document.getElementById("oc-saved-profiles-grid");
+    const startup = state.ocStartupProfile;
+    setText("oc-startup-profile-meta", startup ? `STARTUP: ${startup.toUpperCase()}` : "STARTUP: NONE");
+    if (!grid) return;
+
+    const names = Object.keys(state.ocSavedProfiles || {}).sort((a, b) => a.localeCompare(b));
+    if (!names.length) {
+      grid.innerHTML = `<div class="oc-empty-state mono">No saved OC profiles yet. Configure your settings in BASIC / EXPERT, name them above, and click SAVE CURRENT SETTINGS.</div>`;
+      return;
+    }
+
+    grid.innerHTML = names
+      .map((name) => {
+        const p = state.ocSavedProfiles[name] || {};
+        const cpu = p.cpu || {};
+        const gpu = p.gpu || {};
+        const tl = p.temp_limits || {};
+        const igpu = p.igpu || {};
+        const isStartup = startup === name;
+        const pills = [];
+        if (cpu.pl1_w != null) pills.push(`PL1 ${Math.round(cpu.pl1_w)}W`);
+        if (cpu.pl2_w != null) pills.push(`PL2 ${Math.round(cpu.pl2_w)}W`);
+        if (cpu.turbo_boost === false) pills.push("TURBO OFF");
+        if (cpu.turbo_boost === true) pills.push("TURBO ON");
+        if (tl.cpu_max_temp_c != null) pills.push(`CPU ≤${tl.cpu_max_temp_c}°C`);
+        if (tl.gpu_max_temp_c != null) pills.push(`GPU ≤${tl.gpu_max_temp_c}°C`);
+        if ((gpu.core_offset_mhz || 0) !== 0) pills.push(`GPU ${gpu.core_offset_mhz > 0 ? "+" : ""}${gpu.core_offset_mhz}`);
+        if ((gpu.mem_offset_mhz || 0) !== 0) pills.push(`VRAM ${gpu.mem_offset_mhz > 0 ? "+" : ""}${gpu.mem_offset_mhz}`);
+        if (gpu.power_limit_w != null) pills.push(`TGP ${Math.round(gpu.power_limit_w)}W`);
+        if (igpu.max_mhz != null) pills.push(`iGPU ${igpu.max_mhz}MHz`);
+        const safeName = escapeHtml(name);
+        return `
+          <article class="oc-saved-card ${isStartup ? "is-startup" : ""}" data-ocpname="${safeName}">
+            <div class="oc-saved-card-head">
+              <strong>${safeName}</strong>
+              ${isStartup ? `<span class="gate-badge ok mono">RUN ON STARTUP</span>` : `<span class="panel-meta mono">SAVED</span>`}
+            </div>
+            ${p.description ? `<div class="oc-saved-note">${escapeHtml(p.description)}</div>` : ""}
+            <div class="oc-saved-pills mono">
+              ${pills.map((x) => `<span class="oc-spec-pill">${escapeHtml(x)}</span>`).join("")}
+            </div>
+            <div class="oc-saved-actions">
+              <label class="oc-startup-check mono">
+                <input type="checkbox" class="oc-card-startup-chk" ${isStartup ? "checked" : ""} />
+                <span>STARTUP</span>
+              </label>
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="action-btn primary mini-btn oc-card-load-btn">LOAD</button>
+                <button type="button" class="action-btn danger mini-btn oc-card-del-btn">DELETE</button>
+              </div>
+            </div>
+          </article>`;
+      })
+      .join("");
+
+    grid.querySelectorAll(".oc-saved-card").forEach((card) => {
+      const pname = card.getAttribute("data-ocpname");
+      card.querySelector(".oc-card-load-btn")?.addEventListener("click", async () => {
+        const res = await apiAction("load_oc_profile", { name: pname });
+        if (res && res.ok) {
+          await pollTelemetry();
+          await loadOcProfiles();
+        }
+      });
+      card.querySelector(".oc-card-del-btn")?.addEventListener("click", async () => {
+        const res = await apiAction("delete_oc_profile", { name: pname });
+        if (res && res.ok) {
+          await loadOcProfiles();
+        }
+      });
+      card.querySelector(".oc-card-startup-chk")?.addEventListener("change", async (ev) => {
+        const want = Boolean(ev.target.checked);
+        const res = await apiAction("set_startup_oc_profile", { name: want ? pname : null });
+        if (res && res.ok && res.result) {
+          state.ocStartupProfile = res.result.startup_profile || null;
+          renderOcSavedProfiles();
+        }
+      });
+    });
+  }
+
+  async function refreshTrayStatus() {
+    const res = await apiAction("get_tray_status", {}, true);
+    if (!res || !res.ok || !res.result) return;
+    const st = res.result;
+    const pill = document.getElementById("set-tray-status-pill");
+    const desc = document.getElementById("set-tray-status-desc");
+    const btn = document.getElementById("btn-enable-gnome-tray");
+    if (st.active) {
+      if (pill) { setText("set-tray-status-pill", "ACTIVE"); pill.className = "gate-badge mono ok"; }
+      if (desc) desc.textContent = "HELION icon is active in your top bar next to Wi-Fi, Sound & Battery.";
+      if (btn) btn.classList.add("hidden");
+    } else if (st.gnome_extension_installed && !st.gnome_extension_enabled) {
+      if (pill) { setText("set-tray-status-pill", "EXT DISABLED"); pill.className = "gate-badge mono warn"; }
+      if (desc) desc.textContent = "AppIndicator extension is installed — click ENABLE TRAY to show the top-bar icon.";
+      if (btn) btn.classList.remove("hidden");
+    } else {
+      if (pill) { setText("set-tray-status-pill", "NO WATCHER"); pill.className = "gate-badge mono"; }
+      if (desc) desc.textContent = "Install gnome-shell-extension-appindicator, log out/in once, then click ENABLE TRAY.";
+      if (btn) btn.classList.toggle("hidden", !st.gnome_extension_installed);
+    }
+  }
+
+  async function refreshBugReportPreview() {
+    const res = await apiAction("get_bug_report_preview", {}, true);
+    if (!res || !res.ok || !res.result) return;
+    state.bugDiagText = res.result.diagnostic_text || "";
+    const badge = document.getElementById("bug-relay-badge");
+    if (badge) {
+      if (res.result.relay_configured) {
+        setText("bug-relay-badge", "PRIVATE RELAY READY");
+        badge.className = "gate-badge mono ok";
+      } else {
+        setText("bug-relay-badge", "GITHUB / COPY FALLBACK");
+        badge.className = "gate-badge mono";
+      }
+    }
   }
 
   function renderAppUpdateStatus(info, manual = false) {
@@ -3617,6 +3764,85 @@
     onClick("set-toggle-autorestore", () => persistSettings({ auto_restore_profile: !(state.settings.auto_restore_profile !== false) }));
     onClick("set-toggle-toasts", () => persistSettings({ toast_notifications: !(state.settings.toast_notifications !== false) }));
     onClick("set-toggle-tray", () => persistSettings({ minimize_to_tray: !(state.settings.minimize_to_tray !== false) }));
+    onClick("set-toggle-startmin", () => persistSettings({ start_minimized: !Boolean(state.settings.start_minimized) }));
+    onClick("btn-enable-gnome-tray", async () => {
+      await apiAction("enable_gnome_tray", {});
+      await refreshTrayStatus();
+    });
+    onClick("btn-oc-save-profile", async () => {
+      const nameEl = document.getElementById("oc-save-name");
+      const descEl = document.getElementById("oc-save-desc");
+      const chkEl = document.getElementById("oc-save-startup-chk");
+      const name = String((nameEl && nameEl.value) || "").trim();
+      if (!name) {
+        toast("Please enter a name for your OC profile.", "warn");
+        return;
+      }
+      const res = await apiAction("save_oc_profile", {
+        name,
+        description: String((descEl && descEl.value) || "").trim(),
+        run_on_startup: Boolean(chkEl && chkEl.checked),
+      });
+      if (res && res.ok) {
+        if (nameEl) nameEl.value = "";
+        if (descEl) descEl.value = "";
+        if (chkEl) chkEl.checked = false;
+        await loadOcProfiles();
+      }
+    });
+    onClick("btn-oc-profiles-refresh", () => loadOcProfiles());
+    onClick("btn-dev-github", () => apiAction("open_url", { url: "https://github.com/ATO3FIX/helion" }));
+    onClick("btn-dev-releases", () => apiAction("open_url", { url: "https://github.com/ATO3FIX/helion/releases" }));
+    onClick("btn-dev-jump-bug", () => {
+      document.getElementById("bug-report-panel")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      document.getElementById("bug-title")?.focus();
+    });
+    onClick("btn-bug-copy-diag", async () => {
+      if (!state.bugDiagText) await refreshBugReportPreview();
+      try {
+        await navigator.clipboard.writeText(state.bugDiagText || "");
+        toast("Anonymized diagnostics copied to clipboard.", "ok");
+      } catch (_) {
+        toast("Could not access clipboard automatically.", "warn");
+      }
+    });
+    onClick("btn-bug-submit", async () => {
+      const btn = document.getElementById("btn-bug-submit");
+      const msgEl = document.getElementById("bug-status-msg");
+      const title = String(document.getElementById("bug-title")?.value || "").trim();
+      const category = String(document.getElementById("bug-category")?.value || "bug");
+      const description = String(document.getElementById("bug-description")?.value || "").trim();
+      const contact = String(document.getElementById("bug-contact")?.value || "").trim();
+      const attach = Boolean(document.getElementById("bug-attach-diag")?.checked);
+      if (btn) { btn.disabled = true; btn.textContent = "SENDING..."; }
+      try {
+        const res = await apiAction("submit_bug_report", {
+          title,
+          category,
+          description,
+          contact,
+          attach_diagnostics: attach,
+        }, true);
+        const r = (res && res.result) || {};
+        if (msgEl) {
+          msgEl.classList.remove("hidden", "ok", "err");
+          if (r.sent) {
+            msgEl.classList.add("ok");
+            msgEl.textContent = r.message || "Bug report sent privately to ATO3FIX.";
+            if (document.getElementById("bug-title")) document.getElementById("bug-title").value = "";
+            if (document.getElementById("bug-description")) document.getElementById("bug-description").value = "";
+          } else if (r.mode === "github_fallback" && r.issue_url) {
+            msgEl.textContent = r.message + " Opening pre-filled GitHub Issue...";
+            apiAction("open_url", { url: r.issue_url });
+          } else {
+            msgEl.classList.add("err");
+            msgEl.textContent = r.error || (res && res.error) || "Could not submit bug report.";
+          }
+        }
+      } finally {
+        if (btn) { btn.disabled = false; btn.textContent = "SEND BUG REPORT"; }
+      }
+    });
     onClick("set-toggle-autoupdate", () => persistSettings({ auto_check_updates: !(state.settings.auto_check_updates !== false) }));
     onClick("btn-app-update-check", () => checkForAppUpdates(true));
     onClick("btn-app-update-open", () => {
@@ -3644,6 +3870,7 @@
         toast_notifications: true,
         auto_restore_profile: true,
         minimize_to_tray: true,
+        start_minimized: false,
         auto_check_updates: true,
       });
       toast("Preferences restored to defaults", "ok");
@@ -4219,6 +4446,8 @@
 
     // Silent GitHub Releases update check shortly after first paint
     setTimeout(() => {
+      refreshTrayStatus();
+      refreshBugReportPreview();
       if (state.settings.auto_check_updates !== false) {
         checkForAppUpdates(false);
       }

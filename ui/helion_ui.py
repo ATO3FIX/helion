@@ -58,7 +58,81 @@ if str(UI_DIR) not in sys.path:
     sys.path.insert(0, str(UI_DIR))
 
 from fallback_backend import HelionBackendAdapter  # noqa: E402
-from tray import HelionTrayIndicator  # noqa: E402
+from tray import HelionTrayIndicator, is_watcher_available  # noqa: E402
+
+_ACTIVE_TRAY_REF: list[Optional[HelionTrayIndicator]] = [None]
+
+
+def _get_gnome_tray_status() -> Dict[str, Any]:
+    """Inspect user-session GNOME AppIndicator extension & StatusNotifierWatcher state."""
+    tray = _ACTIVE_TRAY_REF[0]
+    watcher_ok = is_watcher_available()
+    ext_installed = False
+    ext_enabled = False
+    ext_bin = shutil.which("gnome-extensions")
+    if ext_bin:
+        try:
+            p = subprocess.run(
+                [ext_bin, "info", "appindicatorsupport@rgcjonas.gmail.com"],
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                check=False,
+            )
+            if p.returncode == 0:
+                ext_installed = True
+                for line in p.stdout.splitlines():
+                    if line.strip().lower().startswith("enabled:"):
+                        ext_enabled = "yes" in line.lower()
+                        break
+        except Exception:
+            pass
+    return {
+        "active": bool(tray is not None and tray.active),
+        "watcher_present": watcher_ok,
+        "gnome_extension_installed": ext_installed,
+        "gnome_extension_enabled": ext_enabled,
+        "gnome_extensions_cli": bool(ext_bin),
+    }
+
+
+def _enable_gnome_tray() -> Dict[str, Any]:
+    """Enable GNOME AppIndicator extension in the user session and register HELION's tray icon."""
+    ext_bin = shutil.which("gnome-extensions")
+    note = ""
+    if ext_bin:
+        try:
+            p = subprocess.run(
+                [ext_bin, "enable", "appindicatorsupport@rgcjonas.gmail.com"],
+                capture_output=True,
+                text=True,
+                timeout=3.0,
+                check=False,
+            )
+            if p.returncode != 0:
+                note = (p.stderr or p.stdout).strip()
+        except Exception as exc:
+            note = str(exc)
+    else:
+        note = "gnome-extensions CLI not installed (non-GNOME desktop or missing package)."
+    # Wait briefly for watcher to appear on D-Bus, then retry tray registration
+    for _ in range(6):
+        if is_watcher_available():
+            break
+        time.sleep(0.2)
+    tray = _ACTIVE_TRAY_REF[0]
+    if tray is not None and not tray.active:
+        try:
+            from gi.repository import GLib
+
+            GLib.idle_add(tray.start)
+            time.sleep(0.25)
+        except Exception:
+            pass
+    st = _get_gnome_tray_status()
+    if note:
+        st["note"] = note
+    return st
 
 
 def _user_session_audio_read() -> Optional[Dict[str, Any]]:
@@ -302,6 +376,13 @@ class HelionBridgeHandler(http.server.BaseHTTPRequestHandler):
             payload = json.loads(raw.decode("utf-8"))
             action = str(payload.get("action", "")).strip()
             params = payload.get("params") or {}
+            # Intercept user-session tray status/enable actions
+            if action == "get_tray_status":
+                self._send_json({"ok": True, "result": _get_gnome_tray_status(), "error": None}, status=200)
+                return
+            if action == "enable_gnome_tray":
+                self._send_json({"ok": True, "result": _enable_gnome_tray(), "error": None}, status=200)
+                return
             # Intercept external https:// URL launches in the native GTK4 host session
             if action == "open_url":
                 self._send_json(_open_external_https_url(params.get("url", "")), status=200)
@@ -383,6 +464,7 @@ def launch_gtk_app(
     screenshot_path: Optional[str] = None,
     screenshot_delay_ms: int = 1800,
     backend: Optional[HelionBackendAdapter] = None,
+    start_minimized: bool = False,
 ) -> int:
     import gi
 
@@ -489,14 +571,34 @@ def launch_gtk_app(
             self.window = win
             self.webview = webview
             win.connect("close-request", self._on_close_request)
-            win.present()
 
             if not screenshot_path:
                 self._start_tray()
 
+            should_hide = bool(
+                not screenshot_path
+                and (start_minimized or self._start_minimized_enabled())
+                and self.tray is not None
+                and self.tray.active
+            )
+            if should_hide:
+                win.set_visible(False)
+            else:
+                win.present()
+
             if screenshot_path:
                 # Safety timeout in case load-changed never fires
                 GLib.timeout_add(12000, self._on_timeout)
+
+        def _start_minimized_enabled(self) -> bool:
+            if backend is None:
+                return False
+            try:
+                st = backend.get_state() or {}
+                settings = st.get("settings") or {}
+                return bool(settings.get("start_minimized", False))
+            except Exception:
+                return False
 
         def _minimize_to_tray_enabled(self) -> bool:
             if backend is None:
@@ -578,6 +680,7 @@ def launch_gtk_app(
                 get_summary=_get_summary,
             )
             self.tray.start()
+            _ACTIVE_TRAY_REF[0] = self.tray
 
         def _on_load_changed(self, webview: WebKit.WebView, event: WebKit.LoadEvent) -> None:
             if event == WebKit.LoadEvent.FINISHED and not self._captured:
@@ -689,6 +792,11 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         action="store_true",
         help="Force built-in PHN16-73 simulated telemetry backend",
     )
+    parser.add_argument(
+        "--minimized",
+        action="store_true",
+        help="Start hidden in the top-bar system tray (when tray is available)",
+    )
     return parser.parse_args(argv)
 
 
@@ -739,6 +847,7 @@ def main(argv: Optional[list[str]] = None) -> int:
             height=args.height,
             screenshot_path=args.screenshot,
             backend=backend,
+            start_minimized=bool(args.minimized),
         )
     finally:
         server.shutdown()

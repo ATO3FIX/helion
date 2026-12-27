@@ -13,6 +13,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import __version__
 from .app_updater import AppUpdateChecker
 from .bench_stress import BenchStressEngine
+from .bug_reporter import get_bug_report_preview, submit_bug_report
 from .driver_bridge import DriverBridge, FanCurveEngine, VALID_FAN_MODES
 from .driver_manager import DriverManager
 from .firmware_checker import FirmwareChecker
@@ -47,6 +48,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "toast_notifications": True,
     "auto_restore_profile": False,
     "minimize_to_tray": True,
+    "start_minimized": False,
     "auto_check_updates": True,
 }
 
@@ -257,7 +259,7 @@ class HelionController:
             "battery_limiter": bool(saved.get("battery_limiter", False)),
             "battery_calibration": bool(saved.get("battery_calibration", False)),
             "usb_charging": bool(saved.get("usb_charging", False)),
-            "turbo_boost": True,
+            "turbo_boost": bool(saved.get("turbo_boost", True)),
         }
         self._settings: Dict[str, Any] = dict(DEFAULT_SETTINGS)
         if isinstance(saved.get("settings"), dict):
@@ -298,6 +300,39 @@ class HelionController:
                     reactive_source=saved_rgb.get("reactive_source"),
                 )
             except HardwareAccessError:
+                pass
+
+        # Safe delayed boot restore: apply auto_restore_profile (thermal/turbo) and/or startup OC profile
+        startup_oc = self.profiles.list_oc_profiles().get("startup_profile")
+        if self._settings.get("auto_restore_profile") or startup_oc:
+            t = threading.Thread(
+                target=self._run_boot_restore,
+                args=(bool(self._settings.get("auto_restore_profile")), startup_oc, dict(self._toggles)),
+                name="helion-boot-restore",
+                daemon=True,
+            )
+            t.start()
+
+    def _run_boot_restore(self, restore_basic: bool, startup_oc: Optional[str], saved_toggles: Dict[str, Any]) -> None:
+        import time
+
+        time.sleep(1.5)
+        if restore_basic:
+            tp = saved_toggles.get("thermal_profile")
+            if tp:
+                try:
+                    self.driver.set_thermal_profile(str(tp))
+                except HardwareAccessError:
+                    pass
+            if "turbo_boost" in saved_toggles:
+                try:
+                    self.silicon.set_turbo_boost(bool(saved_toggles["turbo_boost"]))
+                except HardwareAccessError:
+                    pass
+        if startup_oc:
+            try:
+                self._apply_saved_oc_profile(startup_oc)
+            except Exception:
                 pass
 
     def _scanner_cpu_metrics(self) -> Dict[str, Any]:
@@ -355,6 +390,7 @@ class HelionController:
                 "battery_limiter": self._toggles["battery_limiter"],
                 "battery_calibration": self._toggles["battery_calibration"],
                 "usb_charging": self._toggles["usb_charging"],
+                "turbo_boost": self._toggles["turbo_boost"],
                 "fan_curves": {
                     **self.fan_engine.get_curves(),
                     "hysteresis_c": self.fan_engine.hysteresis_c,
@@ -393,7 +429,7 @@ class HelionController:
             self._settings["animation_mode"] = str(patch["animation_mode"])
         if "startup_view" in patch and str(patch["startup_view"]) in VALID_STARTUP_VIEWS:
             self._settings["startup_view"] = str(patch["startup_view"])
-        for bkey in ("gpu_sleep_guard", "toast_notifications", "auto_restore_profile", "minimize_to_tray", "auto_check_updates"):
+        for bkey in ("gpu_sleep_guard", "toast_notifications", "auto_restore_profile", "minimize_to_tray", "start_minimized", "auto_check_updates"):
             if bkey in patch and patch[bkey] is not None:
                 self._settings[bkey] = bool(patch[bkey])
 
@@ -919,6 +955,46 @@ class HelionController:
         if action == "check_app_update":
             return self.app_updater.check_for_updates()
 
+        if action == "list_oc_profiles":
+            data = self.profiles.list_oc_profiles()
+            data["active_oc_profile"] = self._active_oc_preset
+            return data
+
+        if action == "save_oc_profile":
+            return self._save_current_oc_profile(
+                name=str(p.get("name", "")),
+                description=str(p.get("description", "")),
+                run_on_startup=bool(p.get("run_on_startup", False)),
+            )
+
+        if action == "load_oc_profile":
+            return self._apply_saved_oc_profile(str(p.get("name", "")))
+
+        if action == "delete_oc_profile":
+            res = self.profiles.delete_oc_profile(str(p.get("name", "")))
+            if self._active_oc_preset == res.get("deleted"):
+                with self._lock:
+                    self._active_oc_preset = "custom"
+                    self._persist_state()
+            return res
+
+        if action == "set_startup_oc_profile":
+            raw_name = p.get("name")
+            return self.profiles.set_startup_oc_profile(str(raw_name) if raw_name else None)
+
+        if action == "get_bug_report_preview":
+            return get_bug_report_preview(self)
+
+        if action == "submit_bug_report":
+            return submit_bug_report(
+                title=str(p.get("title", "")),
+                category=str(p.get("category", "bug")),
+                description=str(p.get("description", "")),
+                contact=str(p.get("contact", "")),
+                attach_diagnostics=bool(p.get("attach_diagnostics", True)),
+                controller=self,
+            )
+
         if action == "set_igpu_oc":
             return self.igpu.set_igpu_oc(
                 min_mhz=p.get("min_mhz"),
@@ -1212,6 +1288,167 @@ class HelionController:
 
         return {
             "reset": True,
+            "applied": applied,
+            "warnings": warnings,
+            "partial": len(warnings) > 0,
+            "overclock": self.get_overclock_block(),
+        }
+
+    def _save_current_oc_profile(self, name: str, description: str = "", run_on_startup: bool = False) -> Dict[str, Any]:
+        oc = self.get_overclock_block()
+        cpu = oc.get("cpu") or {}
+        gpu = oc.get("gpu") or {}
+        igpu = oc.get("igpu") or {}
+        tl = oc.get("temp_limits") or {}
+        cfg = {
+            "description": description.strip()[:160],
+            "cpu": {
+                "pl1_w": cpu.get("pl1_w"),
+                "pl2_w": cpu.get("pl2_w"),
+                "pl4_w": cpu.get("pl4_w"),
+                "tau_s": cpu.get("tau_s"),
+                "hwp_dynamic_boost": bool(cpu.get("hwp_dynamic_boost", False)),
+                "turbo_boost": bool(cpu.get("turbo_boost", True)),
+                "min_perf_pct": cpu.get("min_perf_pct"),
+                "max_perf_pct": cpu.get("max_perf_pct"),
+                "p_min_mhz": cpu.get("p_min_mhz"),
+                "p_max_mhz": cpu.get("p_max_mhz"),
+                "e_min_mhz": cpu.get("e_min_mhz"),
+                "e_max_mhz": cpu.get("e_max_mhz"),
+                "core_targets": {str(k): int(v) for k, v in self._core_targets.items()},
+            },
+            "temp_limits": {
+                "cpu_max_temp_c": tl.get("cpu_max_temp_c"),
+                "gpu_max_temp_c": tl.get("gpu_max_temp_c"),
+                "gpu_temp_guard_enabled": bool(tl.get("gpu_temp_guard_enabled", False)),
+            },
+            "gpu": {
+                "core_offset_mhz": gpu.get("gpu_offset_mhz", 0),
+                "mem_offset_mhz": gpu.get("mem_offset_mhz", 0),
+                "power_limit_w": gpu.get("power_limit_w"),
+                "locked_gpu_min_mhz": gpu.get("locked_gpu_min_mhz"),
+                "locked_gpu_max_mhz": gpu.get("locked_gpu_max_mhz"),
+                "locked_mem_min_mhz": gpu.get("locked_mem_min_mhz"),
+                "locked_mem_max_mhz": gpu.get("locked_mem_max_mhz"),
+                "persistence_mode": bool(gpu.get("persistence_mode", False)),
+                "vf_curve": self.nvml.get_vf_curve(),
+            },
+            "igpu": {
+                "min_mhz": igpu.get("min_mhz"),
+                "max_mhz": igpu.get("max_mhz"),
+                "boost_mhz": igpu.get("boost_mhz"),
+            },
+        }
+        res = self.profiles.save_oc_profile(name, cfg, run_on_startup=run_on_startup)
+        with self._lock:
+            self._active_oc_preset = res["name"]
+            self._persist_state()
+        return res
+
+    def _apply_saved_oc_profile(self, name: str) -> Dict[str, Any]:
+        prof = self.profiles.get_oc_profile(name)
+        if not prof:
+            raise HardwareAccessError(f"Saved OC profile '{name}' not found.", code="not_found")
+        applied: Dict[str, Any] = {}
+        warnings: List[str] = []
+
+        cpu_cfg = prof.get("cpu") or {}
+        if isinstance(cpu_cfg, dict):
+            if cpu_cfg.get("turbo_boost") is not None:
+                try:
+                    self.silicon.set_turbo_boost(bool(cpu_cfg["turbo_boost"]))
+                    with self._lock:
+                        self._toggles["turbo_boost"] = bool(cpu_cfg["turbo_boost"])
+                    applied["turbo_boost"] = bool(cpu_cfg["turbo_boost"])
+                except HardwareAccessError as exc:
+                    warnings.append(f"turbo_boost: {exc.message}")
+            cpu_oc_keys = {k: cpu_cfg[k] for k in ("pl1_w", "pl2_w", "pl4_w", "tau_s", "hwp_dynamic_boost", "min_perf_pct", "max_perf_pct", "p_min_mhz", "p_max_mhz", "e_min_mhz", "e_max_mhz") if cpu_cfg.get(k) is not None}
+            if cpu_oc_keys:
+                try:
+                    applied["cpu_oc"] = self.silicon.set_cpu_oc(**cpu_oc_keys, expert=True)
+                except HardwareAccessError as exc:
+                    warnings.append(f"cpu_oc: {exc.message}")
+            ct = cpu_cfg.get("core_targets")
+            if isinstance(ct, dict) and ct:
+                ct_applied = 0
+                for cid_s, target_mhz in ct.items():
+                    try:
+                        cid = int(cid_s)
+                        r = self.silicon.set_core_clock(cid, max_mhz=int(target_mhz), msr=self.msr)
+                        with self._lock:
+                            self._core_targets[cid] = int(r["target_max_mhz"])
+                        ct_applied += 1
+                    except Exception as exc:
+                        warnings.append(f"core_{cid_s}: {exc}")
+                if ct_applied:
+                    applied["core_targets"] = ct_applied
+
+        tl_cfg = prof.get("temp_limits") or {}
+        if isinstance(tl_cfg, dict) and (tl_cfg.get("cpu_max_temp_c") is not None or tl_cfg.get("gpu_max_temp_c") is not None):
+            try:
+                applied["temp_limits"] = self.thermal_limits.set_temp_limits(
+                    cpu_max_temp_c=tl_cfg.get("cpu_max_temp_c"),
+                    gpu_max_temp_c=tl_cfg.get("gpu_max_temp_c"),
+                    gpu_temp_guard_enabled=tl_cfg.get("gpu_temp_guard_enabled"),
+                )
+            except HardwareAccessError as exc:
+                warnings.append(f"temp_limits: {exc.message}")
+
+        igpu_cfg = prof.get("igpu") or {}
+        if isinstance(igpu_cfg, dict) and any(igpu_cfg.get(k) is not None for k in ("min_mhz", "max_mhz", "boost_mhz")):
+            try:
+                applied["igpu"] = self.igpu.set_igpu_oc(
+                    min_mhz=igpu_cfg.get("min_mhz"),
+                    max_mhz=igpu_cfg.get("max_mhz"),
+                    boost_mhz=igpu_cfg.get("boost_mhz"),
+                )
+            except HardwareAccessError as exc:
+                warnings.append(f"igpu: {exc.message}")
+
+        gpu_cfg = prof.get("gpu") or {}
+        if isinstance(gpu_cfg, dict):
+            vf = gpu_cfg.get("vf_curve")
+            has_nondefault_gpu = bool(
+                (gpu_cfg.get("core_offset_mhz") or 0) != 0
+                or (gpu_cfg.get("mem_offset_mhz") or 0) != 0
+                or gpu_cfg.get("locked_gpu_max_mhz") is not None
+                or gpu_cfg.get("locked_mem_max_mhz") is not None
+                or (isinstance(vf, dict) and (vf.get("flatten_enabled") or (vf.get("offset_mhz") or 0) != 0))
+            )
+            if has_nondefault_gpu:
+                if isinstance(vf, dict) and vf.get("points"):
+                    try:
+                        applied["vf_curve"] = self.nvml.set_vf_curve(
+                            points=vf.get("points"),
+                            offset_mhz=vf.get("offset_mhz"),
+                            flatten_enabled=bool(vf.get("flatten_enabled", False)),
+                            flatten_mv=vf.get("flatten_mv"),
+                            flatten_mhz=vf.get("flatten_mhz"),
+                            expert=True,
+                        )
+                    except HardwareAccessError as exc:
+                        warnings.append(f"vf_curve: {exc.message}")
+                try:
+                    applied["gpu_oc"] = self.nvml.set_gpu_oc(
+                        core_offset_mhz=gpu_cfg.get("core_offset_mhz"),
+                        mem_offset_mhz=gpu_cfg.get("mem_offset_mhz"),
+                        power_limit_w=gpu_cfg.get("power_limit_w"),
+                        locked_gpu_min_mhz=gpu_cfg.get("locked_gpu_min_mhz"),
+                        locked_gpu_max_mhz=gpu_cfg.get("locked_gpu_max_mhz"),
+                        locked_mem_min_mhz=gpu_cfg.get("locked_mem_min_mhz"),
+                        locked_mem_max_mhz=gpu_cfg.get("locked_mem_max_mhz"),
+                        persistence_mode=gpu_cfg.get("persistence_mode"),
+                        expert=True,
+                    )
+                except HardwareAccessError as exc:
+                    warnings.append(f"gpu_oc: {exc.message}")
+
+        with self._lock:
+            self._active_oc_preset = str(prof.get("name") or name)
+            self._persist_state()
+
+        return {
+            "profile": self._active_oc_preset,
             "applied": applied,
             "warnings": warnings,
             "partial": len(warnings) > 0,

@@ -27,7 +27,7 @@
           <path d="M15 14 L15 30 M29 14 L29 30 M15 22 L29 22" stroke="#FFB800" stroke-width="2.2" stroke-linecap="square" />
           <circle cx="22" cy="22" r="2.2" fill="#00E5FF" />
         </svg>
-        <span class="rail-version">v3.1</span>
+        <span class="rail-version">v3.2</span>
       </div>
 
       <nav class="rail-nav">
@@ -603,11 +603,12 @@
                 <span class="accent-pip"></span>
                 <span data-i18n="oc.title">OVERCLOCKING STUDIO</span>
               </div>
-              <div class="pill-group oc-mode-switch four" id="oc-mode-tabs" role="tablist">
+              <div class="pill-group oc-mode-switch five" id="oc-mode-tabs" role="tablist">
                 <button class="seg-btn active" data-octab="basic" role="tab" data-i18n="oc.basic">BASIC</button>
                 <button class="seg-btn" data-octab="expert" role="tab" data-i18n="oc.expert">EXPERT</button>
                 <button class="seg-btn" data-octab="autoscan" role="tab" data-i18n="oc.autoscan">AUTO-SCAN</button>
                 <button class="seg-btn" data-octab="bench" role="tab">STRESS &amp; BENCH</button>
+                <button class="seg-btn" data-octab="saved" role="tab">SAVED PROFILES</button>
               </div>
             </div>
 
@@ -1630,6 +1631,50 @@
               <pre class="wmi-terminal mono bench-log-console" id="bench-console-log">[BENCH/STRESS] Ready. Run a reproducible CPU (Single+Multi FP64 FMA) or GPU (CUDA FP32 + GDDR7 Bandwidth) benchmark, or engage continuous stress testing.</pre>
             </article>
           </div>
+
+          <!-- ==================== SAVED PROFILES TAB ==================== -->
+          <div class="oc-tab-pane" id="oc-pane-saved">
+            <article class="panel oc-save-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>SAVE CURRENT OVERCLOCK SETTINGS</span>
+                </div>
+                <span class="panel-meta mono" id="oc-startup-profile-meta">STARTUP: NONE</span>
+              </div>
+              <p class="oc-save-desc">
+                Saves your current CPU power limits (PL1/PL2/PL4/Tau), Turbo Boost state, per-core targets, max CPU/GPU temperature ceilings, GPU offsets/TGP/V/F curve, and iGPU clocks under a custom name. Check <strong>Run on Startup</strong> to have <code>heliond</code> re-apply a profile automatically on boot.
+              </p>
+              <div class="oc-save-form">
+                <div class="oc-save-field">
+                  <label class="policy-label" for="oc-save-name">PROFILE NAME</label>
+                  <input type="text" id="oc-save-name" class="aero-input" maxlength="64" placeholder="e.g. Cool Daily 88C, Quiet Battery, Max Gaming OC..." />
+                </div>
+                <div class="oc-save-field grow">
+                  <label class="policy-label" for="oc-save-desc">NOTES (OPTIONAL)</label>
+                  <input type="text" id="oc-save-desc" class="aero-input" maxlength="160" placeholder="Optional note about clocks, temps, or workload..." />
+                </div>
+                <label class="oc-startup-check mono">
+                  <input type="checkbox" id="oc-save-startup-chk" />
+                  <span>RUN ON STARTUP</span>
+                </label>
+                <button type="button" class="action-btn primary" id="btn-oc-save-profile">SAVE CURRENT SETTINGS</button>
+              </div>
+            </article>
+
+            <article class="panel oc-vault-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span>SAVED OVERCLOCK PROFILES VAULT</span>
+                </div>
+                <button type="button" class="action-btn mini-btn" id="btn-oc-profiles-refresh">REFRESH</button>
+              </div>
+              <div class="oc-saved-grid" id="oc-saved-profiles-grid">
+                <div class="oc-empty-state mono">No saved OC profiles yet. Configure your settings in BASIC / EXPERT, name them above, and click SAVE CURRENT SETTINGS.</div>
+              </div>
+            </article>
+          </div>
         </section>
 
         <!-- ==================================================================
@@ -2640,6 +2685,27 @@
 
                   <div class="hw-switch-card">
                     <div class="sw-info">
+                      <span class="sw-name">Start Minimized to Tray</span>
+                      <span class="sw-desc">Keep HELION running quietly in the top-bar tray when launched</span>
+                    </div>
+                    <button class="aero-toggle" id="set-toggle-startmin" role="switch" aria-checked="false">
+                      <span class="led"></span><span class="thumb"></span>
+                    </button>
+                  </div>
+
+                  <div class="hw-switch-card tray-diag-row">
+                    <div class="sw-info">
+                      <span class="sw-name">Top-Bar Tray Icon Status</span>
+                      <span class="sw-desc" id="set-tray-status-desc">Shows HELION icon next to Wi-Fi, Sound &amp; Battery via GNOME AppIndicator</span>
+                    </div>
+                    <div class="tray-diag-actions">
+                      <span class="gate-badge mono" id="set-tray-status-pill">CHECKING</span>
+                      <button type="button" class="action-btn mini-btn hidden" id="btn-enable-gnome-tray">ENABLE TRAY</button>
+                    </div>
+                  </div>
+
+                  <div class="hw-switch-card">
+                    <div class="sw-info">
                       <span class="sw-name">Check for App Updates on Startup</span>
                       <span class="sw-desc">Silently check official ATO3FIX/helion GitHub Releases when HELION opens</span>
                     </div>
@@ -2659,7 +2725,7 @@
                   <span class="gate-badge mono" id="upd-status-pill">READY</span>
                 </div>
                 <div class="update-card-grid mono">
-                  <div><span>CURRENT VERSION</span><strong id="upd-current-ver">v3.1.0</strong></div>
+                  <div><span>CURRENT VERSION</span><strong id="upd-current-ver">v3.2.0</strong></div>
                   <div><span>LATEST RELEASE</span><strong id="upd-latest-ver">—</strong></div>
                 </div>
                 <div class="update-card-note" id="upd-status-note">Checks https://github.com/ATO3FIX/helion/releases for new builds.</div>
@@ -2675,7 +2741,7 @@
                     <span class="accent-pip"></span>
                     <span id="about-title" data-i18n="settings.about">ABOUT HELION // UNIVERSAL EDITION</span>
                   </div>
-                  <span class="panel-meta mono" id="about-ver">v3.1.0-UNIVERSAL</span>
+                  <span class="panel-meta mono" id="about-ver">v3.2.0-UNIVERSAL</span>
                 </div>
                 <div class="about-grid mono">
                   <div><span>CHASSIS</span><strong id="about-chassis">Detecting Chassis...</strong></div>
@@ -2686,6 +2752,72 @@
                 </div>
               </article>
             </div>
+          </div>
+
+          <!-- ABOUT DEVELOPER (ATO3FIX) & PRIVACY-SAFE BUG REPORTER -->
+          <div class="settings-extras-grid">
+            <article class="panel dev-about-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>ABOUT THE DEVELOPER // ATO3FIX</span>
+                </div>
+                <span class="gate-badge ok mono">SOLE MAINTAINER</span>
+              </div>
+              <div class="dev-about-body">
+                <p>
+                  <strong>HELION™</strong> is built and maintained solely by <strong>ATO3FIX</strong> for Linux gamers and power users on Acer Predator &amp; Nitro laptops who want full control over thermals, fans, RGB, power limits, and overclocking without dual-booting Windows.
+                </p>
+                <div class="about-grid mono">
+                  <div><span>DEVELOPER</span><strong>ATO3FIX</strong></div>
+                  <div><span>LICENSE (APP)</span><strong>All Rights Reserved (Source-Available)</strong></div>
+                  <div><span>LICENSE (DRIVER)</span><strong>GPL-2.0-or-later (helion_ec)</strong></div>
+                </div>
+                <div class="update-card-actions" style="margin-top: 12px;">
+                  <button type="button" class="action-btn mini-btn" id="btn-dev-github">GITHUB ↗</button>
+                  <button type="button" class="action-btn mini-btn" id="btn-dev-releases">RELEASES ↗</button>
+                  <button type="button" class="action-btn primary mini-btn" id="btn-dev-jump-bug">REPORT A BUG</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="panel bug-report-panel" id="bug-report-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip amber"></span>
+                  <span>REPORT A BUG (PRIVATE)</span>
+                </div>
+                <span class="gate-badge mono" id="bug-relay-badge">CHECKING</span>
+              </div>
+              <div class="bug-form-stack">
+                <div class="bug-row-pair">
+                  <input type="text" id="bug-title" class="aero-input" maxlength="120" placeholder="Short summary (e.g. Fan slider resets on PHN16-72)" />
+                  <select id="bug-category" class="aero-select">
+                    <option value="bug">Bug / Crash</option>
+                    <option value="hardware">Hardware / Model Support</option>
+                    <option value="overclock">Overclock / Thermal</option>
+                    <option value="rgb">RGB / Lighting</option>
+                    <option value="ui">UI / Tray / Settings</option>
+                  </select>
+                </div>
+                <textarea id="bug-description" class="aero-input bug-textarea" rows="3" maxlength="4000" placeholder="Steps to reproduce and what you expected to happen..."></textarea>
+                <div class="bug-row-pair">
+                  <input type="text" id="bug-contact" class="aero-input" maxlength="160" placeholder="Optional reply contact (GitHub handle or email)" />
+                  <label class="oc-startup-check mono">
+                    <input type="checkbox" id="bug-attach-diag" checked />
+                    <span>ATTACH ANONYMIZED SPECS</span>
+                  </label>
+                </div>
+                <div class="bug-privacy-note">
+                  Reports are sent via an opaque HTTPS relay or pre-filled GitHub Issue — no personal email address is exposed in HELION. Diagnostics omit hostnames, serials, IPs, and usernames.
+                </div>
+                <div class="update-card-actions">
+                  <button type="button" class="action-btn primary mini-btn" id="btn-bug-submit">SEND BUG REPORT</button>
+                  <button type="button" class="action-btn mini-btn" id="btn-bug-copy-diag">COPY DIAGNOSTICS</button>
+                </div>
+                <div class="bug-status-msg mono hidden" id="bug-status-msg"></div>
+              </div>
+            </article>
           </div>
         </section>
 

@@ -59,6 +59,9 @@
     ocMsrCanWrite: false,
     scanTarget: "gpu",
     scanMode: "core",
+    scanCoreScope: "both",
+    scanClocksOnly: true,
+    scanWorkloadType: "fp32_fma",
     lastScanState: null,
     pendingDriverJob: null,
     driverJobPollTimer: null,
@@ -2516,39 +2519,85 @@
 
   const SCAN_MODES = {
     gpu: [
-      { id: "core", title: "Core Offset (+15 MHz)", desc: "CUDA FP32 FMA self-verifying core clock sweep" },
-      { id: "vram", title: "VRAM Offset (+100 MHz)", desc: "GDDR7 memory bandwidth & checksum integrity sweep" },
-      { id: "both", title: "Full Core + VRAM", desc: "Sequential Core + VRAM optimization with backoff" },
+      { id: "core", title: "Core Offset (Clocks Only)", desc: "CUDA FP32 FMA shader math sweep on stock V/F voltage curve" },
+      { id: "vram", title: "VRAM Offset (Clocks Only)", desc: "128 MB GDDR7 pattern & checksum integrity sweep" },
+      { id: "both", title: "Full Core + VRAM", desc: "Sequential Core + VRAM optimization with automatic backoff" },
     ],
     cpu: [
-      { id: "power_sweetspot", title: "Power & Thermal Sweet-Spot (Live Now)", desc: "24-core benchmark stepping PL1/PL2 + HWP (works w/ Secure Boot)" },
-      { id: "undervolt", title: "FIVR Undervolt Step (MSR)", desc: "Steps -10mV FIVR offsets until instability/MCE (unlocked MSR)" },
-      { id: "ratio", title: "Turbo Ratio Step (MSR)", desc: "Steps +1x MSR 0x1AD multipliers until limit (unlocked MSR)" },
+      { id: "clocks_only", title: "Clocks-Only Sweep — No Voltage (Live Now)", desc: "Steps P/E clock ceilings only — zero FIVR voltage or RAPL writes" },
+      { id: "power_sweetspot", title: "Power & Thermal Sweet-Spot", desc: "Steps PL1/PL2 + HWP boost (no FIVR voltage changes)" },
+      { id: "ratio", title: "Turbo Ratio Step (MSR)", desc: "Steps +1x MSR 0x1AD/0x650 multipliers (unlocked MSR)" },
+      { id: "undervolt", title: "FIVR Undervolt Step (MSR)", desc: "Steps -10mV FIVR offsets (blocked when Clocks-Only is ON)", requiresVoltage: true },
     ],
   };
 
+  const SCAN_WORKLOADS = {
+    gpu: [
+      { id: "fp32_fma", label: "CUDA FP32 Shader Math (524K threads)" },
+      { id: "vram_integrity", label: "GDDR7 VRAM Integrity (128 MB LCG/XOR)" },
+      { id: "compute_vram", label: "Combined Shader Math + GDDR7 VRAM" },
+    ],
+    cpu: [
+      { id: "fp64_fma", label: "Heavy FP64 Vector Math (AVX/FMA)" },
+      { id: "mixed_3d_cache", label: "3D Physics, Int Hash & Cache Sweep" },
+    ],
+  };
+
+  function populateScanWorkloads() {
+    const sel = document.getElementById("scan-workload-select");
+    if (!sel) return;
+    const opts = SCAN_WORKLOADS[state.scanTarget] || SCAN_WORKLOADS.gpu;
+    if (!opts.some((o) => o.id === state.scanWorkloadType)) {
+      state.scanWorkloadType = opts[0].id;
+    }
+    sel.innerHTML = opts
+      .map((o) => `<option value="${o.id}">${escapeHtml(o.label)}</option>`)
+      .join("");
+    sel.value = state.scanWorkloadType;
+  }
+
+  function syncScanStepInputs() {
+    const incEl = document.getElementById("scan-step-inc");
+    const ceilEl = document.getElementById("scan-max-ceiling");
+    if (!incEl || !ceilEl) return;
+    if (state.scanTarget === "gpu" && state.scanMode === "vram") {
+      incEl.value = 100; ceilEl.value = 1500;
+    } else if (state.scanTarget === "gpu") {
+      incEl.value = 15; ceilEl.value = 300;
+    } else {
+      incEl.value = 200; ceilEl.value = 5400;
+    }
+  }
+
   function renderScanModeCards() {
     const list = document.getElementById("scan-mode-list");
+    const scopeGrp = document.getElementById("scan-core-scope-group");
+    if (scopeGrp) scopeGrp.classList.toggle("hidden", state.scanTarget !== "cpu");
+    setSwitchById("scan-toggle-clocks-only", state.scanClocksOnly !== false);
+    populateScanWorkloads();
     if (!list) return;
     const modes = SCAN_MODES[state.scanTarget] || SCAN_MODES.gpu;
-    if (!modes.some((m) => m.id === state.scanMode)) {
+    if (!modes.some((m) => m.id === state.scanMode) || (state.scanClocksOnly && state.scanMode === "undervolt")) {
       state.scanMode = modes[0].id;
     }
     list.innerHTML = modes
-      .map(
-        (m) => `
-        <button type="button" class="scan-mode-card ${m.id === state.scanMode ? "active" : ""}" data-scanmode="${m.id}">
+      .map((m) => {
+        const blocked = Boolean(m.requiresVoltage && state.scanClocksOnly);
+        return `
+        <button type="button" class="scan-mode-card ${m.id === state.scanMode ? "active" : ""} ${blocked ? "is-disabled" : ""}" data-scanmode="${m.id}" ${blocked ? "disabled" : ""}>
           <span class="sm-title">${escapeHtml(m.title)}</span>
           <span class="sm-desc">${escapeHtml(m.desc)}</span>
         </button>
-      `
-      )
+      `;
+      })
       .join("");
     list.querySelectorAll("[data-scanmode]").forEach((btn) => {
       btn.addEventListener("click", () => {
+        if (btn.disabled) return;
         state.scanMode = btn.getAttribute("data-scanmode");
         renderScanModeCards();
         updateScanBackoffScale();
+        syncScanStepInputs();
       });
     });
     updateScanBackoffScale();
@@ -2578,18 +2627,37 @@
     }
   }
 
+  function formatScanStepObj(step) {
+    if (!step) return "--";
+    if (typeof step === "string") return step;
+    if (typeof step === "object") {
+      const idx = step.step != null ? `#${step.step}` : "";
+      const lbl = step.label || (step.core_offset_mhz != null ? `Core ${formatSigned(step.core_offset_mhz)}` : "");
+      if (idx && lbl) return `${idx} · ${lbl}`;
+      return lbl || idx || "--";
+    }
+    return String(step);
+  }
+
   function formatScanSummaryObj(obj) {
     if (!obj) return "--";
     if (typeof obj === "string") return obj;
     if (obj.summary) return obj.summary;
     const parts = [];
-    if (obj.core_offset_mhz != null) parts.push(`${formatSigned(obj.core_offset_mhz)} Core`);
+    if (obj.core_offset_mhz != null && (obj.mem_offset_mhz == null || obj.core_offset_mhz !== 0 || obj.mem_offset_mhz === 0)) {
+      parts.push(`${formatSigned(obj.core_offset_mhz)} Core`);
+    }
     if (obj.mem_offset_mhz != null && obj.mem_offset_mhz !== 0) parts.push(`${formatSigned(obj.mem_offset_mhz)} VRAM`);
+    if (obj.p_max_mhz != null) parts.push(`P ${obj.p_max_mhz}MHz`);
+    if (obj.e_max_mhz != null) parts.push(`E ${obj.e_max_mhz}MHz`);
     if (obj.pl1_w != null) parts.push(`PL1 ${Math.round(obj.pl1_w)}W`);
     if (obj.pl2_w != null) parts.push(`PL2 ${Math.round(obj.pl2_w)}W`);
+    if (obj.offset_mv != null) parts.push(`${obj.offset_mv}mV`);
     if (obj.undervolt_mv != null) parts.push(`${obj.undervolt_mv}mV`);
+    if (obj.p_core_max_ratio != null) parts.push(`P ${obj.p_core_max_ratio}x`);
+    if (obj.e_core_max_ratio != null) parts.push(`E ${obj.e_core_max_ratio}x`);
     if (obj.ratio != null) parts.push(`${obj.ratio}x`);
-    return parts.length ? parts.join(" · ") : JSON.stringify(obj);
+    return parts.length ? parts.join(" · ") : "--";
   }
 
   function renderAutoScanState(scan) {
@@ -2601,12 +2669,25 @@
     setText("scan-progress-pct", `${Math.round(pct)}%`);
     setBar("scan-progress-bar", pct);
     setText("scan-stat-phase", String(scan.phase || (running ? "SCANNING" : "IDLE")).toUpperCase());
-    setText("scan-stat-step", scan.current_step ? String(scan.current_step) : "--");
+    setText("scan-stat-step", formatScanStepObj(scan.current_step));
     setText("scan-stat-best", formatScanSummaryObj(scan.best_stable));
     setText(
       "scan-stat-verified",
       scan.verified_result ? formatScanSummaryObj(scan.verified_result) : running ? "RUNNING..." : "PENDING"
     );
+
+    const wi = scan.workload_info;
+    if (wi && typeof wi === "object") {
+      setText("scan-wl-title", `${wi.engine || "ENGINE"} · ${wi.title || "WORKLOAD"}`.toUpperCase());
+      setText("scan-wl-scope", wi.core_scope || (scan.target === "cpu" ? "CPU" : "RTX dGPU"));
+      const vp = document.getElementById("scan-wl-vpolicy");
+      if (vp) {
+        const txt = wi.voltage_policy || "STRICTLY CLOCKS ONLY (NO VOLTAGE)";
+        setText("scan-wl-vpolicy", txt.includes("NO VOLTAGE") ? "CLOCKS ONLY (NO VOLTAGE)" : "VOLTAGE / POWER ENABLED");
+        vp.className = "gate-badge " + (txt.includes("NO VOLTAGE") ? "ok" : "warn");
+      }
+      if (wi.detail) setText("scan-wl-detail", wi.detail);
+    }
 
     const btnStart = document.getElementById("btn-scan-start");
     const btnAbort = document.getElementById("btn-scan-abort");
@@ -3573,7 +3654,25 @@
         state.scanTarget = b.getAttribute("data-scantarget");
         document.querySelectorAll("#scan-target-pills .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
         renderScanModeCards();
+        syncScanStepInputs();
       });
+    });
+
+    document.querySelectorAll("#scan-core-scope-pills .seg-btn").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.scanCoreScope = b.getAttribute("data-corescope") || "both";
+        document.querySelectorAll("#scan-core-scope-pills .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+      });
+    });
+
+    onClick("scan-toggle-clocks-only", () => {
+      state.scanClocksOnly = !state.scanClocksOnly;
+      setSwitchById("scan-toggle-clocks-only", state.scanClocksOnly);
+      renderScanModeCards();
+    });
+
+    document.getElementById("scan-workload-select")?.addEventListener("change", (ev) => {
+      state.scanWorkloadType = ev.target.value;
     });
 
     bindSliderLive("scan-step-sec", "val-scan-step-sec", " s");
@@ -3594,17 +3693,30 @@
       const step_seconds = Number(document.getElementById("scan-step-sec")?.value || 4);
       const max_temp_c = Number(document.getElementById("scan-max-temp")?.value || 85);
       const backoff = Number(document.getElementById("scan-backoff")?.value || 30);
+      const stepInc = Number(document.getElementById("scan-step-inc")?.value || 15);
+      const maxCeil = Number(document.getElementById("scan-max-ceiling")?.value || 300);
       const params = {
         target: state.scanTarget,
         mode: state.scanMode,
+        core_scope: state.scanCoreScope || "both",
+        clocks_only: state.scanClocksOnly !== false,
+        workload_type: state.scanWorkloadType,
         step_seconds,
         max_temp_c,
       };
       if (state.scanTarget === "gpu") {
-        if (state.scanMode === "vram") params.safety_margin_mem_mhz = backoff;
-        else params.safety_margin_core_mhz = backoff;
+        if (state.scanMode === "vram") {
+          params.safety_margin_mem_mhz = backoff;
+          params.mem_step_mhz = stepInc;
+          params.mem_max_mhz = maxCeil;
+        } else {
+          params.safety_margin_core_mhz = backoff;
+          params.core_step_mhz = stepInc;
+          params.core_max_mhz = maxCeil;
+        }
       } else {
         params.safety_margin_steps = backoff;
+        params.cpu_step_mhz = stepInc;
       }
       const res = await apiAction("start_oc_scan", params);
       if (res && res.ok && res.result) renderAutoScanState(res.result);

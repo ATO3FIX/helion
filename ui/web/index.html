@@ -1355,17 +1355,53 @@
                 </div>
 
                 <div class="policy-group">
-                  <span class="policy-label">HARDWARE TARGET <button type="button" class="help-tip" data-tip="Choose whether Auto-Scan tunes your discrete GPU (CUDA FP32 FMA / VRAM bandwidth) or CPU (24-core power/thermal sweet-spot, FIVR undervolt, or Turbo ratios).">?</button></span>
+                  <span class="policy-label">HARDWARE TARGET <button type="button" class="help-tip" data-tip="Choose whether Auto-Scan tunes your discrete GPU (CUDA FP32 FMA / VRAM bandwidth) or CPU (affinity-pinned P+E, P-Cores only, or E-Cores only).">?</button></span>
                   <div class="pill-group" id="scan-target-pills">
                     <button class="seg-btn active" id="scan-btn-gpu" data-scantarget="gpu">DISCRETE GPU</button>
                     <button class="seg-btn" id="scan-btn-cpu" data-scantarget="cpu">PROCESSOR CPU</button>
                   </div>
                 </div>
 
+                <div class="policy-group hidden" id="scan-core-scope-group">
+                  <span class="policy-label">CPU CORE CLUSTER SCOPE <button type="button" class="help-tip" data-tip="Pins the stress test threads to BOTH P+E cores, ONLY Performance cores, or ONLY Efficiency cores.">?</button></span>
+                  <div class="pill-group" id="scan-core-scope-pills">
+                    <button type="button" class="seg-btn active" data-corescope="both">BOTH P + E</button>
+                    <button type="button" class="seg-btn" data-corescope="p_only">P-CORES ONLY</button>
+                    <button type="button" class="seg-btn" data-corescope="e_only">E-CORES ONLY</button>
+                  </div>
+                </div>
+
                 <div class="policy-group">
-                  <span class="policy-label">VERIFICATION MODE <button type="button" class="help-tip" data-tip="Selects the exact self-verifying stress kernel stepped by Auto-Scan. Every step verifies bitwise checksums and watches dmesg for NVRM Xid or MCE errors.">?</button></span>
+                  <span class="policy-label">VERIFICATION MODE <button type="button" class="help-tip" data-tip="Selects what Auto-Scan steps on each pass. Every step verifies bitwise checksums and watches dmesg for NVRM Xid or MCE errors.">?</button></span>
                   <div class="scan-mode-list" id="scan-mode-list">
                     <!-- Dynamically populated for GPU or CPU -->
+                  </div>
+                </div>
+
+                <div class="hw-switch-card scan-toggle-row">
+                  <div class="sw-info">
+                    <span class="sw-name">Strictly Clocks Only (No Voltage)</span>
+                    <span class="sw-desc">Never touch FIVR voltage or undervolt registers during Auto-Scan</span>
+                  </div>
+                  <button type="button" class="aero-toggle" id="scan-toggle-clocks-only" role="switch" aria-checked="true">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+
+                <div class="scan-extra-row">
+                  <div class="policy-group">
+                    <label class="policy-label" for="scan-workload-select">STRESS WORKLOAD</label>
+                    <select id="scan-workload-select" class="aero-select"></select>
+                  </div>
+                  <div class="scan-num-pair">
+                    <div class="policy-group">
+                      <label class="policy-label" for="scan-step-inc">STEP INC</label>
+                      <input type="number" id="scan-step-inc" class="aero-input mono" value="15" min="5" max="500" />
+                    </div>
+                    <div class="policy-group">
+                      <label class="policy-label" for="scan-max-ceiling">MAX CEIL</label>
+                      <input type="number" id="scan-max-ceiling" class="aero-input mono" value="300" min="15" max="3000" />
+                    </div>
                   </div>
                 </div>
 
@@ -1433,6 +1469,23 @@
                     <span class="ot-k">VERIFIED SAFE RESULT</span>
                     <span class="ot-v mono" id="scan-stat-verified">PENDING</span>
                   </div>
+                </div>
+
+                <!-- Live Stress Workload Breakdown Card -->
+                <div class="scan-workload-card" id="scan-workload-card">
+                  <div class="scan-workload-head">
+                    <div class="scan-wl-left">
+                      <span class="accent-pip emerald"></span>
+                      <strong class="mono" id="scan-wl-title">IDLE · READY TO SCAN</strong>
+                    </div>
+                    <div class="scan-wl-badges mono">
+                      <span class="gate-badge" id="scan-wl-scope">RTX dGPU</span>
+                      <span class="gate-badge ok" id="scan-wl-vpolicy">CLOCKS ONLY (NO VOLTAGE)</span>
+                    </div>
+                  </div>
+                  <p class="scan-workload-detail" id="scan-wl-detail">
+                    Select a hardware target &amp; stress workload on the left (CUDA FP32 Shader Math, GDDR7 VRAM Integrity, Heavy FP64 Math, or 3D Physics + Int Hash + Cache Sweep) to see live calculations here.
+                  </p>
                 </div>
 
                 <!-- Animated Progress Track -->

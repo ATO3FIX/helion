@@ -4917,5 +4917,61 @@ body:not([data-anim="reduced"]).window-morph-restore .main-column::after {
   }
 }
 
+/* Auto-OC Scanner Workload Card & Extended Controls */
+.scan-toggle-row {
+  margin: 4px 0;
+}
+.scan-extra-row {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.scan-num-pair {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+}
+.scan-workload-card {
+  padding: 10px 12px;
+  border-radius: 7px;
+  background: rgba(0, 229, 255, 0.045);
+  border: 1px solid rgba(0, 229, 255, 0.22);
+  margin-bottom: 8px;
+}
+.scan-workload-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 5px;
+}
+.scan-wl-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  color: var(--text-primary);
+}
+.scan-wl-badges {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+.scan-workload-detail {
+  margin: 0;
+  font-size: 11px;
+  color: var(--text-secondary);
+  line-height: 1.4;
+}
+.scan-mode-card.is-disabled {
+  opacity: 0.42;
+  cursor: not-allowed;
+}
+
+
 
 

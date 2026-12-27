@@ -1312,7 +1312,10 @@ class FallbackPHN1673Backend:
 
             if action == "start_oc_scan":
                 target = str(params.get("target", "gpu")).lower()
-                mode = str(params.get("mode", "core" if target == "gpu" else "power_sweetspot")).lower()
+                mode = str(params.get("mode", "core" if target == "gpu" else "clocks_only")).lower()
+                core_scope = str(params.get("core_scope", "both")).lower()
+                clocks_only = bool(params.get("clocks_only", True))
+                workload_type = str(params.get("workload_type", "fp32_fma" if target == "gpu" else "fp64_fma")).lower()
                 max_t = int(params.get("max_temp_c", 85))
                 if target == "gpu":
                     hist = [
@@ -1326,7 +1329,14 @@ class FallbackPHN1673Backend:
                         {"step": 8, "label": "+180 SAFE", "offset_mhz": 180, "score": 109.3, "clock_mhz": 2340, "temp_c": 77.4, "power_w": 135.0, "status": "verified"},
                     ]
                     best = {"core_offset_mhz": 210, "mem_offset_mhz": 600 if mode != "core" else 0}
-                    ver = {"core_offset_mhz": 180, "mem_offset_mhz": 450 if mode != "core" else 0, "summary": "+180 MHz Core" + (" / +450 MHz VRAM" if mode != "core" else "")}
+                    ver = {"target": "gpu", "mode": mode, "core_offset_mhz": 180, "mem_offset_mhz": 450 if mode != "core" else 0}
+                    wl_info = {
+                        "engine": "CUDA PTX 8.0",
+                        "title": "FP32 Shader FMA Math" if workload_type == "fp32_fma" else ("GDDR7 VRAM Integrity" if workload_type == "vram_integrity" else "Combined Shader + VRAM"),
+                        "detail": "524,288 GPU threads executing fused multiply-add shader calculations & bitwise checksum checks (simulated).",
+                        "core_scope": "RTX dGPU",
+                        "voltage_policy": "STRICTLY CLOCKS ONLY (NO VOLTAGE)" if clocks_only else "ALLOWS VOLTAGE / POWER TUNING",
+                    }
                     logs = [
                         f"[AUTO-SCAN] Starting RTX 5070 Ti CUDA FP32 FMA scanner (mode={mode}, guard={max_t}°C)",
                         "[STEP 1..6] Checksum verified 0x9F4A2C1E through +210 MHz (2370 MHz @ 80.5°C)",
@@ -1336,28 +1346,35 @@ class FallbackPHN1673Backend:
                     ]
                 else:
                     hist = [
-                        {"step": 1, "label": "65W", "offset_mhz": 65, "score": 412.0, "clock_mhz": 3420, "temp_c": 66.0, "power_w": 65.0, "status": "pass"},
-                        {"step": 2, "label": "85W", "offset_mhz": 85, "score": 476.0, "clock_mhz": 3890, "temp_c": 73.5, "power_w": 85.0, "status": "pass"},
-                        {"step": 3, "label": "105W", "offset_mhz": 105, "score": 528.0, "clock_mhz": 4280, "temp_c": 79.0, "power_w": 105.0, "status": "pass"},
-                        {"step": 4, "label": "125W", "offset_mhz": 125, "score": 562.0, "clock_mhz": 4540, "temp_c": 84.2, "power_w": 125.0, "status": "pass"},
-                        {"step": 5, "label": "145W", "offset_mhz": 145, "score": 565.0, "clock_mhz": 4560, "temp_c": 90.4, "power_w": 145.0, "status": "thermal_stop"},
-                        {"step": 6, "label": "125W SAFE", "offset_mhz": 125, "score": 563.0, "clock_mhz": 4545, "temp_c": 83.8, "power_w": 125.0, "status": "verified"},
+                        {"step": 1, "label": "P 4600MHz", "offset_mhz": 4600, "score": 412.0, "clock_mhz": 4580, "temp_c": 66.0, "power_w": 65.0, "status": "pass"},
+                        {"step": 2, "label": "P 4800MHz", "offset_mhz": 4800, "score": 476.0, "clock_mhz": 4790, "temp_c": 73.5, "power_w": 85.0, "status": "pass"},
+                        {"step": 3, "label": "P 5000MHz", "offset_mhz": 5000, "score": 528.0, "clock_mhz": 4990, "temp_c": 79.0, "power_w": 105.0, "status": "pass"},
+                        {"step": 4, "label": "P 5200MHz", "offset_mhz": 5200, "score": 562.0, "clock_mhz": 5180, "temp_c": 84.2, "power_w": 125.0, "status": "pass"},
                     ]
-                    best = {"pl1_w": 125, "pl2_w": 175}
-                    ver = {"pl1_w": 125, "pl2_w": 175, "hwp_dynamic_boost": True, "summary": "PL1 125W / PL2 175W + HWP Boost"}
+                    best = {"p_max_mhz": 5200 if core_scope != "e_only" else None, "e_max_mhz": 4600 if core_scope != "p_only" else None, "core_scope": core_scope}
+                    ver = {"target": "cpu", "mode": mode, "core_scope": core_scope, "clocks_only": clocks_only, "p_max_mhz": 5000 if core_scope != "e_only" else None, "e_max_mhz": 4400 if core_scope != "p_only" else None}
+                    wl_info = {
+                        "engine": "Native C Mixed Workload" if workload_type == "mixed_3d_cache" else "Native C AVX/FMA",
+                        "title": "3D Physics, Int Hash & Cache Sweep" if workload_type == "mixed_3d_cache" else "Heavy FP64 Floating-Point Math",
+                        "detail": "Affinity-pinned self-verifying stress calculations matching your selected cluster scope (simulated).",
+                        "core_scope": {"both": "BOTH P + E CORES", "p_only": "P-CORES ONLY", "e_only": "E-CORES ONLY"}.get(core_scope, "BOTH P + E CORES"),
+                        "voltage_policy": "STRICTLY CLOCKS ONLY (NO VOLTAGE)" if clocks_only else "ALLOWS VOLTAGE / POWER TUNING",
+                    }
                     logs = [
-                        f"[AUTO-SCAN] Starting Core Ultra 9 275HX 24-core scanner (mode={mode}, guard={max_t}°C)",
-                        "[STEP 1..4] Sustained throughput rose 412 → 562 GFLOP/s up to PL1 125W (84.2°C)",
-                        f"[STEP 5] PL1 145W reached 90.4°C (>{max_t}°C guard) — stopping ascent",
-                        "[VERIFY] Sweet-spot PL1 125W / PL2 175W validated (4545 MHz all-core, 0 MCEs).",
+                        f"[AUTO-SCAN] Starting CPU scanner (mode={mode}, scope={core_scope}, clocks_only={clocks_only}, guard={max_t}°C)",
+                        "[VERIFY] Passed with zero voltage adjustments and 0 MCEs.",
                     ]
                 self._oc_scan = {
                     "running": False,
                     "target": target,
                     "mode": mode,
-                    "phase": "verified",
+                    "core_scope": core_scope,
+                    "clocks_only": clocks_only,
+                    "workload_type": workload_type,
+                    "workload_info": wl_info,
+                    "phase": "completed",
                     "progress_pct": 100.0,
-                    "current_step": f"Step {len(hist)}/{len(hist)}",
+                    "current_step": {"step": len(hist), "label": hist[-1]["label"]},
                     "best_stable": best,
                     "verified_result": ver,
                     "max_temp_c": max_t,

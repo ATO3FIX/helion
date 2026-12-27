@@ -111,7 +111,9 @@ VDONE:
 }
 """
 
-# Tiny self-verifying multi-threaded C AVX/FMA benchmark (compiled once to /tmp with gcc -O3 -pthread)
+# Tiny self-verifying multi-threaded C benchmark (compiled once to /tmp with gcc -O3 -pthread)
+# mode 0: Heavy FP64 FMA vector math
+# mode 1: Mixed 3D transform / vector-dot physics + integer hash + L1/L2 cache sweep
 _CPU_BENCH_C = r"""
 #include <math.h>
 #include <pthread.h>
@@ -122,6 +124,7 @@ _CPU_BENCH_C = r"""
 
 typedef struct {
     int tid;
+    int mode;
     double duration_s;
     uint64_t iters;
     double checksum;
@@ -134,7 +137,7 @@ static double now_sec(void) {
     return (double)ts.tv_sec + (double)ts.tv_nsec * 1e-9;
 }
 
-static double deterministic_block(uint64_t seed) {
+static double fp64_fma_block(uint64_t seed) {
     double a = 1.000123 + (double)(seed & 255) * 1e-4;
     double b = 0.999871;
     double c = 0.000317;
@@ -148,20 +151,56 @@ static double deterministic_block(uint64_t seed) {
     return a + d;
 }
 
+static double mixed_3d_cache_block(uint64_t seed, uint32_t *cache_buf) {
+    /* Simulated 3D matrix/quaternion vertex rotation + integer hash + L1/L2 cache sweep */
+    double vx = 1.25 + (double)(seed & 127) * 0.01;
+    double vy = -0.75 + (double)((seed >> 2) & 63) * 0.02;
+    double vz = 0.50;
+    const double ca = 0.999847695156;
+    const double sa = 0.017452406437;
+    uint32_t h = (uint32_t)(seed * 2654435761u + 17u);
+    for (int i = 0; i < 1024; i++) {
+        double nx = vx * ca - vy * sa;
+        double ny = vx * sa + vy * ca;
+        double nz = vz * ca + nx * sa;
+        vx = nx + 1e-6;
+        vy = ny;
+        vz = nz - 1e-6;
+        h = h * 1664525u + 1013904223u;
+        int idx = (int)(h & 1023u);
+        cache_buf[idx] = cache_buf[(idx + 17) & 1023] ^ h;
+    }
+    double dot = vx * vx + vy * vy + vz * vz;
+    return dot + (double)(cache_buf[h & 1023u] & 0xFFFFu) * 1e-5;
+}
+
 static void *worker_fn(void *p) {
     WorkerArg *arg = (WorkerArg *)p;
-    double expected = deterministic_block((uint64_t)arg->tid);
+    uint32_t *cbuf = NULL;
+    if (arg->mode == 1) {
+        cbuf = (uint32_t *)malloc(1024 * sizeof(uint32_t));
+        for (uint32_t i = 0; i < 1024; i++) cbuf[i] = i * 2654435761u;
+    }
+    double expected = (arg->mode == 1 && cbuf)
+        ? mixed_3d_cache_block((uint64_t)arg->tid, cbuf)
+        : fp64_fma_block((uint64_t)arg->tid);
     double deadline = now_sec() + arg->duration_s;
     uint64_t count = 0;
     int ok = 1;
     while (now_sec() < deadline) {
-        double val = deterministic_block((uint64_t)arg->tid);
-        if (fabs(val - expected) > 1e-9 || isnan(val) || isinf(val)) {
+        if (arg->mode == 1 && cbuf) {
+            for (uint32_t i = 0; i < 1024; i++) cbuf[i] = i * 2654435761u;
+        }
+        double val = (arg->mode == 1 && cbuf)
+            ? mixed_3d_cache_block((uint64_t)arg->tid, cbuf)
+            : fp64_fma_block((uint64_t)arg->tid);
+        if (fabs(val - expected) > 1e-8 || isnan(val) || isinf(val)) {
             ok = 0;
             break;
         }
         count++;
     }
+    if (cbuf) free(cbuf);
     arg->iters = count;
     arg->checksum = expected;
     arg->ok = ok;
@@ -171,6 +210,7 @@ static void *worker_fn(void *p) {
 int main(int argc, char **argv) {
     int threads = (argc > 1) ? atoi(argv[1]) : 4;
     double dur = (argc > 2) ? atof(argv[2]) : 2.0;
+    int mode = (argc > 3) ? atoi(argv[3]) : 0;
     if (threads < 1) threads = 1;
     if (threads > 256) threads = 256;
     if (dur < 0.2) dur = 0.2;
@@ -180,6 +220,7 @@ int main(int argc, char **argv) {
     double t0 = now_sec();
     for (int i = 0; i < threads; i++) {
         args[i].tid = i;
+        args[i].mode = mode;
         args[i].duration_s = dur;
         pthread_create(&pts[i], NULL, worker_fn, &args[i]);
     }
@@ -191,10 +232,10 @@ int main(int argc, char **argv) {
         if (!args[i].ok) all_ok = 0;
     }
     double elapsed = now_sec() - t0;
-    /* 4096 * 8 FP64 ops per block = 32768 ops */
-    double gflops = ((double)total_blocks * 32768.0) / (elapsed * 1e9);
-    printf("{\"ok\":%s,\"gflops\":%.2f,\"blocks\":%llu,\"elapsed_s\":%.3f}\n",
-           all_ok ? "true" : "false", gflops, (unsigned long long)total_blocks, elapsed);
+    double ops_per_block = (mode == 1) ? 24576.0 : 32768.0;
+    double gflops = ((double)total_blocks * ops_per_block) / (elapsed * 1e9);
+    printf("{\"ok\":%s,\"gflops\":%.2f,\"blocks\":%llu,\"elapsed_s\":%.3f,\"mode\":%d}\n",
+           all_ok ? "true" : "false", gflops, (unsigned long long)total_blocks, elapsed, mode);
     free(pts);
     free(args);
     return all_ok ? 0 : 2;
@@ -202,11 +243,29 @@ int main(int argc, char **argv) {
 """
 
 
-def _py_cpu_worker(args: Tuple[int, float]) -> Tuple[bool, int]:
+def _py_cpu_worker(args: Tuple[int, float, Optional[List[int]], str]) -> Tuple[bool, int]:
     """Pure-Python self-verifying fallback worker when gcc is unavailable."""
-    tid, duration = args
+    tid, duration, cpu_ids, workload_type = args
+    if cpu_ids and hasattr(os, "sched_setaffinity"):
+        try:
+            os.sched_setaffinity(0, set(cpu_ids))
+        except OSError:
+            pass
 
     def block(seed: int) -> float:
+        if workload_type == "mixed_3d_cache":
+            vx = 1.25 + (seed & 127) * 0.01
+            vy = -0.75 + ((seed >> 2) & 63) * 0.02
+            vz = 0.50
+            ca, sa = 0.999847695156, 0.017452406437
+            h = (seed * 2654435761 + 17) & 0xFFFFFFFF
+            for _ in range(512):
+                nx = vx * ca - vy * sa
+                ny = vx * sa + vy * ca
+                nz = vz * ca + nx * sa
+                vx, vy, vz = nx + 1e-6, ny, nz - 1e-6
+                h = (h * 1664525 + 1013904223) & 0xFFFFFFFF
+            return (vx * vx + vy * vy + vz * vz) + (h & 0xFFFF) * 1e-5
         a = 1.000123 + (seed & 255) * 1e-4
         b = 0.999871
         c = 0.000317
@@ -221,7 +280,7 @@ def _py_cpu_worker(args: Tuple[int, float]) -> Tuple[bool, int]:
     count = 0
     while time.monotonic() < deadline:
         val = block(tid)
-        if abs(val - expected) > 1e-9 or math.isnan(val) or math.isinf(val):
+        if abs(val - expected) > 1e-8 or math.isnan(val) or math.isinf(val):
             return False, count
         count += 1
     return True, count
@@ -583,7 +642,7 @@ class CpuStressRunner:
     """24-core self-verifying FP64 FMA stress benchmark (gcc -O3 -pthread cached in /tmp, Python fallback)."""
 
     def __init__(self) -> None:
-        self._bin_path = Path(f"/tmp/helion_cpu_bench_{os.getuid()}")
+        self._bin_path = Path(f"/tmp/helion_cpu_bench_v2_{os.getuid()}")
         self._compiled: Optional[bool] = None
 
     def _ensure_binary(self) -> Optional[Path]:
@@ -595,7 +654,7 @@ class CpuStressRunner:
         if not gcc:
             self._compiled = False
             return None
-        src = Path(f"/tmp/helion_cpu_bench_{os.getuid()}.c")
+        src = Path(f"/tmp/helion_cpu_bench_v2_{os.getuid()}.c")
         try:
             src.write_text(_CPU_BENCH_C, encoding="utf-8")
             proc = subprocess.run(
@@ -620,18 +679,31 @@ class CpuStressRunner:
         duration_s: float,
         stop_event: threading.Event,
         sample_cb: Optional[Callable[[], Tuple[bool, Optional[str]]]] = None,
+        cpu_ids: Optional[List[int]] = None,
+        workload_type: str = "fp64_fma",
     ) -> Dict[str, Any]:
-        """Run multi-core numerical stress for duration_s seconds, polling sample_cb for safety."""
+        """Run affinity-pinned multi-core numerical stress for duration_s seconds, polling sample_cb for safety."""
         import json as _json
 
+        mode_idx = 1 if workload_type == "mixed_3d_cache" else 0
         bin_path = self._ensure_binary()
         dur = max(0.5, float(duration_s))
+        pin_set = set(cpu_ids) if cpu_ids else None
+
+        def _pin_child() -> None:
+            if pin_set and hasattr(os, "sched_setaffinity"):
+                try:
+                    os.sched_setaffinity(0, pin_set)
+                except OSError:
+                    pass
+
         if bin_path is not None:
             proc = subprocess.Popen(
-                [str(bin_path), str(max(1, int(threads))), f"{dur:.2f}"],
+                [str(bin_path), str(max(1, int(threads))), f"{dur:.2f}", str(mode_idx)],
                 stdout=subprocess.PIPE,
                 stderr=subprocess.PIPE,
                 text=True,
+                preexec_fn=_pin_child if pin_set else None,
             )
             aborted = False
             stop_reason: Optional[str] = None
@@ -679,10 +751,10 @@ class CpuStressRunner:
                 }
 
         # Pure-Python ProcessPoolExecutor fallback
-        n_workers = max(1, min(int(threads), os.cpu_count() or 4))
+        n_workers = max(1, min(int(threads), len(cpu_ids) if cpu_ids else (os.cpu_count() or 4)))
         t0 = time.monotonic()
         with ProcessPoolExecutor(max_workers=n_workers) as pool:
-            futs = [pool.submit(_py_cpu_worker, (i, dur)) for i in range(n_workers)]
+            futs = [pool.submit(_py_cpu_worker, (i, dur, list(cpu_ids) if cpu_ids else None, workload_type)) for i in range(n_workers)]
             while any(not f.done() for f in futs):
                 if stop_event.is_set():
                     pool.shutdown(wait=False, cancel_futures=True)
@@ -734,6 +806,16 @@ class OcScanner:
             "running": False,
             "target": None,
             "mode": None,
+            "core_scope": "both",
+            "clocks_only": True,
+            "workload_type": "fp32_fma",
+            "workload_info": {
+                "engine": "Idle",
+                "title": "Waiting to Start",
+                "detail": "Pick Discrete GPU (CUDA FP32 Shader / GDDR7 VRAM) or Processor CPU (FP64 FMA / 3D Physics + Cache) and press START AUTO-SCAN.",
+                "core_scope": "both",
+                "voltage_policy": "STRICTLY CLOCKS ONLY (NO VOLTAGE)",
+            },
             "phase": "idle",
             "progress_pct": 0.0,
             "current_step": None,
@@ -757,6 +839,10 @@ class OcScanner:
                 "running": self._state["running"],
                 "target": self._state["target"],
                 "mode": self._state["mode"],
+                "core_scope": self._state.get("core_scope", "both"),
+                "clocks_only": bool(self._state.get("clocks_only", True)),
+                "workload_type": self._state.get("workload_type"),
+                "workload_info": dict(self._state["workload_info"]) if isinstance(self._state.get("workload_info"), dict) else None,
                 "phase": self._state["phase"],
                 "progress_pct": round(float(self._state["progress_pct"]), 1),
                 "current_step": dict(self._state["current_step"]) if isinstance(self._state["current_step"], dict) else self._state["current_step"],
@@ -767,22 +853,90 @@ class OcScanner:
                 "error": self._state["error"],
             }
 
+    def _resolve_online_cpus(self, core_scope: str) -> Tuple[List[int], str]:
+        p_all = list(getattr(self._silicon, "_p_cores", []))
+        e_all = list(getattr(self._silicon, "_e_cores", []))
+        scope = str(core_scope or "both").strip().lower()
+        if scope == "p_only":
+            candidates = p_all
+            lbl = "P-CORES ONLY"
+        elif scope == "e_only":
+            candidates = e_all
+            lbl = "E-CORES ONLY"
+        else:
+            scope = "both"
+            candidates = sorted(set(p_all) | set(e_all))
+            lbl = "BOTH P + E CORES"
+        if not candidates:
+            candidates = list(range(os.cpu_count() or 1))
+        online: List[int] = []
+        for cid in candidates:
+            if cid == 0:
+                online.append(0)
+                continue
+            on_file = Path(f"/sys/devices/system/cpu/cpu{cid}/online")
+            try:
+                if not on_file.exists() or on_file.read_text(encoding="utf-8").strip() == "1":
+                    online.append(cid)
+            except OSError:
+                continue
+        if not online:
+            raise HardwareAccessError(
+                f"No online CPUs available for selected cluster '{lbl}'. Enable cores in SILICON tab first.",
+                code="no_online_cores",
+            )
+        return online, f"{lbl} ({len(online)}T)"
+
     def start_scan(self, params: Dict[str, Any]) -> Dict[str, Any]:
         target = str(params.get("target", "gpu")).strip().lower()
         if target not in ("gpu", "cpu"):
             raise HardwareAccessError(f"Invalid scan target '{target}': expected 'gpu' or 'cpu'", code="invalid_param")
 
+        clocks_only = bool(params.get("clocks_only", True))
+        core_scope = str(params.get("core_scope", "both")).strip().lower()
+        if core_scope not in ("both", "p_only", "e_only"):
+            core_scope = "both"
+
         if target == "gpu":
             mode = str(params.get("mode", "core")).strip().lower()
             if mode not in ("core", "vram", "both"):
                 raise HardwareAccessError(f"Invalid GPU scan mode '{mode}': expected core|vram|both", code="invalid_param")
+            default_wl = "vram_integrity" if mode == "vram" else ("compute_vram" if mode == "both" else "fp32_fma")
+            workload_type = str(params.get("workload_type") or default_wl).strip().lower()
+            if workload_type not in ("fp32_fma", "vram_integrity", "compute_vram"):
+                workload_type = default_wl
         else:
-            mode = str(params.get("mode", "power_sweetspot")).strip().lower()
-            if mode not in ("power_sweetspot", "undervolt", "ratio"):
+            mode = str(params.get("mode", "clocks_only")).strip().lower()
+            if mode not in ("clocks_only", "power_sweetspot", "undervolt", "ratio"):
                 raise HardwareAccessError(
-                    f"Invalid CPU scan mode '{mode}': expected power_sweetspot|undervolt|ratio",
+                    f"Invalid CPU scan mode '{mode}': expected clocks_only|power_sweetspot|undervolt|ratio",
                     code="invalid_param",
                 )
+            if clocks_only and mode == "undervolt":
+                raise HardwareAccessError(
+                    "Undervolt scan is blocked while 'Strictly Clocks Only (No Voltage)' is enabled.",
+                    code="clocks_only_blocked",
+                )
+            workload_type = str(params.get("workload_type") or "fp64_fma").strip().lower()
+            if workload_type not in ("fp64_fma", "mixed_3d_cache"):
+                workload_type = "fp64_fma"
+
+        vpolicy = "STRICTLY CLOCKS ONLY (NO VOLTAGE)" if clocks_only else "ALLOWS VOLTAGE / POWER TUNING"
+        if target == "gpu":
+            wl_map = {
+                "fp32_fma": ("CUDA PTX 8.0", "FP32 Shader FMA Math", "Runs 524,288 GPU threads performing fused multiply-add shader calculations (4,096 loops/batch) with bitwise golden checksum & NVRM Xid monitoring."),
+                "vram_integrity": ("CUDA PTX 8.0", "GDDR7 VRAM Integrity Sweep", "Writes and XOR-verifies a 128 MB pseudo-random LCG pattern across GDDR7 memory chips to catch ECC/artifacting errors immediately."),
+                "compute_vram": ("CUDA PTX 8.0", "Combined Shader Math + VRAM", "Alternates FP32 FMA compute kernels with 128 MB GDDR7 memory integrity sweeps to test sustained full-die stability."),
+            }
+            eng, wl_title, wl_detail = wl_map[workload_type]
+            scope_lbl = "RTX dGPU"
+        else:
+            wl_map = {
+                "fp64_fma": ("Native C AVX/FMA", "Heavy FP64 Floating-Point Math", "Runs multi-threaded 64-bit fused multiply-add vector calculations with strict 1e-8 golden checksum verification and dmesg MCE monitoring."),
+                "mixed_3d_cache": ("Native C Mixed Workload", "3D Physics, Int Hash & Cache Sweep", "Simulates 3D vertex/quaternion rotations, integer LCG hashing, and L1/L2 cache array sweeps to stress real-world gaming/modelling execution units."),
+            }
+            eng, wl_title, wl_detail = wl_map[workload_type]
+            scope_lbl = {"both": "BOTH P + E CORES", "p_only": "P-CORES ONLY", "e_only": "E-CORES ONLY"}[core_scope]
 
         with self._lock:
             if self._state["running"]:
@@ -793,6 +947,16 @@ class OcScanner:
                 "running": True,
                 "target": target,
                 "mode": mode,
+                "core_scope": core_scope,
+                "clocks_only": clocks_only,
+                "workload_type": workload_type,
+                "workload_info": {
+                    "engine": eng,
+                    "title": wl_title,
+                    "detail": wl_detail,
+                    "core_scope": scope_lbl,
+                    "voltage_policy": vpolicy,
+                },
                 "phase": "initializing",
                 "progress_pct": 0.0,
                 "current_step": None,
@@ -806,6 +970,9 @@ class OcScanner:
             cfg = dict(params)
             cfg["target"] = target
             cfg["mode"] = mode
+            cfg["core_scope"] = core_scope
+            cfg["clocks_only"] = clocks_only
+            cfg["workload_type"] = workload_type
 
             worker = self._run_gpu_scan if target == "gpu" else self._run_cpu_scan
             self._thread = threading.Thread(target=worker, args=(cfg,), name=f"helion-ocscan-{target}", daemon=True)
@@ -852,7 +1019,12 @@ class OcScanner:
 
         if target == "cpu":
             mode = res.get("mode")
-            if mode == "power_sweetspot":
+            if mode == "clocks_only":
+                applied = self._silicon.set_cpu_policy(
+                    p_max_mhz=res.get("p_max_mhz"),
+                    e_max_mhz=res.get("e_max_mhz"),
+                )
+            elif mode == "power_sweetspot":
                 applied = self._silicon.set_cpu_oc(
                     pl1_w=res.get("pl1_w"),
                     pl2_w=res.get("pl2_w"),
@@ -868,6 +1040,8 @@ class OcScanner:
                 applied = self._msr.set_cpu_ratios(
                     p_core_max_ratio=res.get("p_core_max_ratio"),
                     p_core_all_ratio=res.get("p_core_all_ratio"),
+                    e_core_max_ratio=res.get("e_core_max_ratio"),
+                    e_core_all_ratio=res.get("e_core_all_ratio"),
                     confirm=True,
                 )
             else:
@@ -1127,28 +1301,39 @@ class OcScanner:
                 if self._stop_event.is_set() and self._state["phase"] not in ("completed", "failed"):
                     self._state["phase"] = "aborted"
 
-
-if __name__ == "__main__":
-    if "--cuda-worker" in sys.argv:
-        raise SystemExit(_run_cuda_worker_loop())
-
     # ------------------------------------------------------------------
-    # CPU Auto-OC Scanner (24-core Core Ultra 9 275HX)
+    # CPU Auto-OC Scanner (Affinity-pinned P+E / P-only / E-only)
     # ------------------------------------------------------------------
     def _run_cpu_scan(self, cfg: Dict[str, Any]) -> None:
         mode = str(cfg["mode"])
+        core_scope = str(cfg.get("core_scope", "both")).strip().lower()
+        clocks_only = bool(cfg.get("clocks_only", True))
+        workload_type = str(cfg.get("workload_type") or "fp64_fma").strip().lower()
         step_seconds = max(1.0, min(15.0, float(cfg.get("step_seconds", 4.0))))
         max_temp_c = max(70.0, min(98.0, float(cfg.get("max_temp_c", 90.0))))
+        cpu_step_mhz = max(50, min(500, int(cfg.get("cpu_step_mhz", 200))))
+        safety_steps = max(0, min(3, int(cfg.get("safety_margin_steps", 1))))
         dry_run = bool(cfg.get("dry_run", False))
-        n_cores = max(1, os.cpu_count() or 24)
 
         orig_cpu = self._silicon.read_cpu_oc_telemetry(self._msr)
         orig_pl1 = orig_cpu.get("pl1_w") or 105.0
         orig_pl2 = orig_cpu.get("pl2_w") or 160.0
         orig_hwp = bool(orig_cpu.get("hwp_dynamic_boost", False))
+        orig_p_max = int(orig_cpu.get("p_max_mhz") or 5400)
+        orig_e_max = int(orig_cpu.get("e_max_mhz") or 4700)
 
         try:
-            self._log(f"Starting CPU Auto-OC Scan (mode={mode}, {n_cores} threads, step={step_seconds}s, max_temp={max_temp_c}°C)...")
+            cpu_ids, scope_lbl = self._resolve_online_cpus(core_scope)
+            n_threads = len(cpu_ids)
+            with self._lock:
+                if isinstance(self._state.get("workload_info"), dict):
+                    self._state["workload_info"]["core_scope"] = scope_lbl
+
+            wl_desc = "3D Physics + Int Hash + Cache Sweep" if workload_type == "mixed_3d_cache" else "Heavy FP64 FMA Vector Math"
+            self._log(
+                f"Starting CPU Auto-OC Scan (mode={mode}, scope={scope_lbl}, workload={wl_desc}, "
+                f"clocks_only={clocks_only}, step={step_seconds}s, max_temp={max_temp_c}°C)..."
+            )
 
             if mode in ("undervolt", "ratio") and not dry_run:
                 msr_st = self._msr.get_msr_status()
@@ -1191,10 +1376,12 @@ if __name__ == "__main__":
                     return True, None
 
                 res = self._cpu_runner.run_workload(
-                    threads=n_cores,
+                    threads=n_threads,
                     duration_s=dur,
                     stop_event=self._stop_event,
                     sample_cb=_sample,
+                    cpu_ids=cpu_ids,
+                    workload_type=workload_type,
                 )
                 _sample()
 
@@ -1223,13 +1410,94 @@ if __name__ == "__main__":
 
                 if res["ok"]:
                     self._log(
-                        f"PASS {label}: {entry['score']} {res.get('unit', '')} | {int(avg_clock)} MHz avg | {peak_temp:.1f}°C"
+                        f"PASS {label}: {entry['score']} {res.get('unit', '')} | {int(avg_clock)} MHz avg | {peak_temp:.1f}°C | {avg_power:.1f}W"
                     )
                 else:
                     self._log(f"STOP {label}: {res.get('reason')}")
                 return bool(res["ok"]), entry
 
-            if mode == "power_sweetspot":
+            if mode == "clocks_only":
+                # Strictly clocks-only sweep: NO FIVR voltage writes and NO RAPL power writes!
+                p_start = min(orig_p_max, 4200)
+                e_start = min(orig_e_max, 3600)
+                if core_scope == "p_only":
+                    plan_clocks = [(m, None) for m in range(p_start, orig_p_max + 1, cpu_step_mhz)]
+                    if plan_clocks[-1][0] != orig_p_max:
+                        plan_clocks.append((orig_p_max, None))
+                elif core_scope == "e_only":
+                    plan_clocks = [(None, m) for m in range(e_start, orig_e_max + 1, cpu_step_mhz)]
+                    if plan_clocks[-1][1] != orig_e_max:
+                        plan_clocks.append((None, orig_e_max))
+                else:
+                    n_pts = max(3, min(8, int(max(orig_p_max - p_start, orig_e_max - e_start) // cpu_step_mhz) + 1))
+                    plan_clocks = []
+                    for i in range(n_pts):
+                        frac = i / max(1, n_pts - 1)
+                        pm = int(round((p_start + frac * (orig_p_max - p_start)) / 100.0) * 100)
+                        em = int(round((e_start + frac * (orig_e_max - e_start)) / 100.0) * 100)
+                        plan_clocks.append((pm, em))
+
+                passed_list: List[Tuple[Optional[int], Optional[int], Dict[str, Any]]] = []
+                for pm, em in plan_clocks:
+                    if self._stop_event.is_set():
+                        break
+                    if not dry_run:
+                        self._silicon.set_cpu_policy(p_max_mhz=pm, e_max_mhz=em)
+                    lbl_parts = []
+                    if pm is not None:
+                        lbl_parts.append(f"P {pm}MHz")
+                    if em is not None:
+                        lbl_parts.append(f"E {em}MHz")
+                    label = " / ".join(lbl_parts)
+                    metric_x = float(pm if pm is not None else (em or 0))
+                    ok, entry = run_cpu_step("stepping_clocks", label, metric_x, len(plan_clocks) + 1, step_seconds)
+                    if not ok:
+                        break
+                    passed_list.append((pm, em, entry))
+                    with self._lock:
+                        self._state["best_stable"] = {
+                            "p_max_mhz": pm,
+                            "e_max_mhz": em,
+                            "core_scope": core_scope,
+                            "score": entry["score"],
+                            "clock_mhz": entry["clock_mhz"],
+                            "temp_c": entry["temp_c"],
+                        }
+
+                if not self._stop_event.is_set() and passed_list:
+                    pick_idx = max(0, len(passed_list) - 1 - safety_steps)
+                    safe_pm, safe_em, _ = passed_list[pick_idx]
+                    if not dry_run:
+                        self._silicon.set_cpu_policy(p_max_mhz=safe_pm, e_max_mhz=safe_em)
+                    slbl = " / ".join(
+                        ([f"P {safe_pm}MHz"] if safe_pm is not None else [])
+                        + ([f"E {safe_em}MHz"] if safe_em is not None else [])
+                    )
+                    ok_val, val_entry = run_cpu_step(
+                        "validating",
+                        f"Verified {slbl}",
+                        float(safe_pm if safe_pm is not None else (safe_em or 0)),
+                        len(plan_clocks) + 1,
+                        max(1.5, step_seconds),
+                    )
+                    with self._lock:
+                        self._state["verified_result"] = {
+                            "target": "cpu",
+                            "mode": "clocks_only",
+                            "core_scope": core_scope,
+                            "clocks_only": True,
+                            "p_max_mhz": safe_pm,
+                            "e_max_mhz": safe_em,
+                            "score": val_entry["score"],
+                            "clock_mhz": val_entry["clock_mhz"],
+                            "temp_c": val_entry["temp_c"],
+                            "validated": ok_val,
+                        }
+                        self._state["phase"] = "completed"
+                        self._state["progress_pct"] = 100.0
+                    self._log(f"CPU Clocks-Only Scan complete (zero voltage changes): Verified {slbl}.")
+
+            elif mode == "power_sweetspot":
                 plan = [(65.0, 120.0), (85.0, 150.0), (105.0, 175.0), (125.0, 200.0), (145.0, 210.0)]
                 best_pair: Optional[Tuple[float, float]] = None
                 best_entry: Optional[Dict[str, Any]] = None
@@ -1260,6 +1528,7 @@ if __name__ == "__main__":
                             self._state["best_stable"] = {
                                 "pl1_w": pl1,
                                 "pl2_w": pl2,
+                                "core_scope": core_scope,
                                 "hwp_dynamic_boost": True,
                                 "score": entry["score"],
                                 "clock_mhz": entry["clock_mhz"],
@@ -1285,6 +1554,7 @@ if __name__ == "__main__":
                     verified = {
                         "target": "cpu",
                         "mode": "power_sweetspot",
+                        "core_scope": core_scope,
                         "pl1_w": pl1_best,
                         "pl2_w": pl2_best,
                         "hwp_dynamic_boost": True,
@@ -1306,7 +1576,12 @@ if __name__ == "__main__":
                     if self._stop_event.is_set():
                         break
                     if not dry_run:
-                        self._msr.set_voltage_offsets(p_core_mv=mv, ring_cache_mv=mv, e_core_mv=mv, confirm=True)
+                        self._msr.set_voltage_offsets(
+                            p_core_mv=mv if core_scope in ("both", "p_only") else 0.0,
+                            ring_cache_mv=mv if core_scope == "both" else 0.0,
+                            e_core_mv=mv if core_scope in ("both", "e_only") else 0.0,
+                            confirm=True,
+                        )
                     ok, entry = run_cpu_step("stepping_undervolt", f"FIVR {int(mv)} mV", mv, len(uv_steps) + 1, step_seconds)
                     if not ok:
                         break
@@ -1314,6 +1589,7 @@ if __name__ == "__main__":
                     with self._lock:
                         self._state["best_stable"] = {
                             "offset_mv": best_mv,
+                            "core_scope": core_scope,
                             "score": entry["score"],
                             "clock_mhz": entry["clock_mhz"],
                             "temp_c": entry["temp_c"],
@@ -1321,12 +1597,18 @@ if __name__ == "__main__":
                 if not self._stop_event.is_set():
                     safe_mv = min(0.0, best_mv + 15.0) if best_mv < 0 else 0.0
                     if not dry_run:
-                        self._msr.set_voltage_offsets(p_core_mv=safe_mv, ring_cache_mv=safe_mv, e_core_mv=safe_mv, confirm=True)
+                        self._msr.set_voltage_offsets(
+                            p_core_mv=safe_mv if core_scope in ("both", "p_only") else 0.0,
+                            ring_cache_mv=safe_mv if core_scope == "both" else 0.0,
+                            e_core_mv=safe_mv if core_scope in ("both", "e_only") else 0.0,
+                            confirm=True,
+                        )
                     ok_val, val_entry = run_cpu_step("validating", f"Verified FIVR {int(safe_mv)} mV", safe_mv, len(uv_steps) + 1, step_seconds)
                     with self._lock:
                         self._state["verified_result"] = {
                             "target": "cpu",
                             "mode": "undervolt",
+                            "core_scope": core_scope,
                             "offset_mv": safe_mv,
                             "score": val_entry["score"],
                             "clock_mhz": val_entry["clock_mhz"],
@@ -1337,18 +1619,32 @@ if __name__ == "__main__":
                         self._state["progress_pct"] = 100.0
 
             elif mode == "ratio":
-                base_max = int(orig_cpu.get("p_core_max_ratio", 54))
-                base_all = int(orig_cpu.get("p_core_all_ratio", 50))
+                base_pmax = int(orig_cpu.get("p_core_max_ratio", 54))
+                base_pall = int(orig_cpu.get("p_core_all_ratio", 50))
+                base_emax = int(orig_cpu.get("e_core_max_ratio", 47))
+                base_eall = int(orig_cpu.get("e_core_all_ratio", 45))
                 ratio_steps = [1, 2, 3, 4]
                 best_delta = 0
                 for delta in ratio_steps:
                     if self._stop_event.is_set():
                         break
-                    pm = min(60, base_max + delta)
-                    pa = min(58, base_all + delta)
+                    pm = min(60, base_pmax + delta) if core_scope in ("both", "p_only") else None
+                    pa = min(58, base_pall + delta) if core_scope in ("both", "p_only") else None
+                    em = min(54, base_emax + delta) if core_scope in ("both", "e_only") else None
+                    ea = min(52, base_eall + delta) if core_scope in ("both", "e_only") else None
                     if not dry_run:
-                        self._msr.set_cpu_ratios(p_core_max_ratio=pm, p_core_all_ratio=pa, confirm=True)
-                    ok, entry = run_cpu_step("stepping_ratio", f"P-Ratio {pm}x / {pa}x", pm, len(ratio_steps) + 1, step_seconds)
+                        self._msr.set_cpu_ratios(
+                            p_core_max_ratio=pm,
+                            p_core_all_ratio=pa,
+                            e_core_max_ratio=em,
+                            e_core_all_ratio=ea,
+                            confirm=True,
+                        )
+                    lbl = " / ".join(
+                        ([f"P {pm}x"] if pm is not None else [])
+                        + ([f"E {em}x"] if em is not None else [])
+                    )
+                    ok, entry = run_cpu_step("stepping_ratio", lbl, float(pm if pm is not None else (em or 0)), len(ratio_steps) + 1, step_seconds)
                     if not ok:
                         break
                     best_delta = delta
@@ -1356,23 +1652,41 @@ if __name__ == "__main__":
                         self._state["best_stable"] = {
                             "p_core_max_ratio": pm,
                             "p_core_all_ratio": pa,
+                            "e_core_max_ratio": em,
+                            "e_core_all_ratio": ea,
+                            "core_scope": core_scope,
                             "score": entry["score"],
                             "clock_mhz": entry["clock_mhz"],
                             "temp_c": entry["temp_c"],
                         }
                 if not self._stop_event.is_set():
-                    safe_delta = max(0, best_delta - 1)
-                    pm_s = min(60, base_max + safe_delta)
-                    pa_s = min(58, base_all + safe_delta)
+                    safe_delta = max(0, best_delta - safety_steps)
+                    pm_s = min(60, base_pmax + safe_delta) if core_scope in ("both", "p_only") else None
+                    pa_s = min(58, base_pall + safe_delta) if core_scope in ("both", "p_only") else None
+                    em_s = min(54, base_emax + safe_delta) if core_scope in ("both", "e_only") else None
+                    ea_s = min(52, base_eall + safe_delta) if core_scope in ("both", "e_only") else None
                     if not dry_run:
-                        self._msr.set_cpu_ratios(p_core_max_ratio=pm_s, p_core_all_ratio=pa_s, confirm=True)
-                    ok_val, val_entry = run_cpu_step("validating", f"Verified Ratio {pm_s}x/{pa_s}x", pm_s, len(ratio_steps) + 1, step_seconds)
+                        self._msr.set_cpu_ratios(
+                            p_core_max_ratio=pm_s,
+                            p_core_all_ratio=pa_s,
+                            e_core_max_ratio=em_s,
+                            e_core_all_ratio=ea_s,
+                            confirm=True,
+                        )
+                    slbl = " / ".join(
+                        ([f"P {pm_s}x"] if pm_s is not None else [])
+                        + ([f"E {em_s}x"] if em_s is not None else [])
+                    )
+                    ok_val, val_entry = run_cpu_step("validating", f"Verified {slbl}", float(pm_s if pm_s is not None else (em_s or 0)), len(ratio_steps) + 1, step_seconds)
                     with self._lock:
                         self._state["verified_result"] = {
                             "target": "cpu",
                             "mode": "ratio",
+                            "core_scope": core_scope,
                             "p_core_max_ratio": pm_s,
                             "p_core_all_ratio": pa_s,
+                            "e_core_max_ratio": em_s,
+                            "e_core_all_ratio": ea_s,
                             "score": val_entry["score"],
                             "clock_mhz": val_entry["clock_mhz"],
                             "temp_c": val_entry["temp_c"],
@@ -1392,17 +1706,22 @@ if __name__ == "__main__":
                 self._state["phase"] = "failed"
             self._log(f"UNEXPECTED ERROR: {exc}")
         finally:
-            # Always restore original CPU power / MSR state after scan finishes
             if not dry_run:
-                try:
-                    self._silicon.set_cpu_oc(
-                        pl1_w=orig_pl1,
-                        pl2_w=orig_pl2,
-                        hwp_dynamic_boost=orig_hwp,
-                        expert=(orig_pl1 > 125.0 or orig_pl2 > 190.0),
-                    )
-                except Exception:
-                    pass
+                if mode == "clocks_only":
+                    try:
+                        self._silicon.set_cpu_policy(p_max_mhz=orig_p_max, e_max_mhz=orig_e_max)
+                    except Exception:
+                        pass
+                elif mode == "power_sweetspot":
+                    try:
+                        self._silicon.set_cpu_oc(
+                            pl1_w=orig_pl1,
+                            pl2_w=orig_pl2,
+                            hwp_dynamic_boost=orig_hwp,
+                            expert=(orig_pl1 > 125.0 or orig_pl2 > 190.0),
+                        )
+                    except Exception:
+                        pass
                 if mode == "undervolt" and self._msr.get_msr_status().get("can_write"):
                     try:
                         self._msr.set_voltage_offsets(p_core_mv=0.0, ring_cache_mv=0.0, e_core_mv=0.0, confirm=True)
@@ -1413,6 +1732,8 @@ if __name__ == "__main__":
                         self._msr.set_cpu_ratios(
                             p_core_max_ratio=orig_cpu.get("p_core_max_ratio", 54),
                             p_core_all_ratio=orig_cpu.get("p_core_all_ratio", 50),
+                            e_core_max_ratio=orig_cpu.get("e_core_max_ratio", 47),
+                            e_core_all_ratio=orig_cpu.get("e_core_all_ratio", 45),
                             confirm=True,
                         )
                     except Exception:

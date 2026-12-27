@@ -1686,6 +1686,7 @@
     }
     if (cpuTurbine) cpuTurbine.setAnimationMode(state.settings.animation_mode || "smooth");
     if (gpuTurbine) gpuTurbine.setAnimationMode(state.settings.animation_mode || "smooth");
+    document.body.setAttribute("data-anim", state.settings.animation_mode || "smooth");
     restartTelemetryPollLoop();
     syncSettingsUi();
     if (state.telemetry) applyTelemetry(state.telemetry, true);
@@ -4404,6 +4405,7 @@
     if (scope) scope.setTempUnit(state.settings.temp_unit || "C");
     if (cpuTurbine) cpuTurbine.setAnimationMode(state.settings.animation_mode || "smooth");
     if (gpuTurbine) gpuTurbine.setAnimationMode(state.settings.animation_mode || "smooth");
+    document.body.setAttribute("data-anim", state.settings.animation_mode || "smooth");
     syncSettingsUi();
     renderGuideTab("deck");
     renderHardwarePlaybooks();
@@ -4428,15 +4430,48 @@
       if (ucEl) ucEl.scrollIntoView({ behavior: "instant", block: "center" });
     }
 
-    window.addEventListener("resize", () => {
-      if (cpuTurbine) { cpuTurbine._resize(); cpuTurbine.render(); }
-      if (gpuTurbine) { gpuTurbine._resize(); gpuTurbine.render(); }
-      if (scope) { scope.resize(); }
-      if (fanCurve) { fanCurve.resize(); fanCurve.render(performance.now() / 1000); }
-      if (chromaKb) { chromaKb.resize(); chromaKb.render(performance.now() / 1000); }
-      if (ocScanChart) { ocScanChart.resize(); }
-      if (gpuVfCurve) { gpuVfCurve.resize(); }
-    });
+    let resizeRafId = 0;
+    function scheduleAllCanvasesResize() {
+      if (resizeRafId) return;
+      resizeRafId = requestAnimationFrame(() => {
+        resizeRafId = 0;
+        if (cpuTurbine) { cpuTurbine._resize(); cpuTurbine.render(); }
+        if (gpuTurbine) { gpuTurbine._resize(); gpuTurbine.render(); }
+        if (scope) { scope.resize(); }
+        if (fanCurve) { fanCurve.resize(); fanCurve.render(performance.now() / 1000); }
+        if (chromaKb) { chromaKb.resize(); chromaKb.render(performance.now() / 1000); }
+        if (ocScanChart) { ocScanChart.resize(); }
+        if (gpuVfCurve) { gpuVfCurve.resize(); }
+      });
+    }
+
+    window.addEventListener("resize", scheduleAllCanvasesResize);
+
+    const vpEl = document.querySelector(".deck-viewport");
+    if (vpEl && typeof ResizeObserver !== "undefined") {
+      const ro = new ResizeObserver(() => scheduleAllCanvasesResize());
+      ro.observe(vpEl);
+    }
+
+    let morphClearTimer = 0;
+    let morphRedrawTimer = 0;
+    window.__helionWindowMorph = function (dir) {
+      if (state.settings.animation_mode === "reduced") {
+        scheduleAllCanvasesResize();
+        return;
+      }
+      const cls = dir === "maximize" ? "window-morph-expand" : "window-morph-restore";
+      document.body.classList.remove("window-morph-expand", "window-morph-restore");
+      void document.body.offsetWidth;
+      document.body.classList.add(cls);
+      scheduleAllCanvasesResize();
+      if (morphRedrawTimer) clearTimeout(morphRedrawTimer);
+      if (morphClearTimer) clearTimeout(morphClearTimer);
+      morphRedrawTimer = setTimeout(() => scheduleAllCanvasesResize(), 400);
+      morphClearTimer = setTimeout(() => {
+        document.body.classList.remove("window-morph-expand", "window-morph-restore");
+      }, 440);
+    };
 
     restartTelemetryPollLoop();
     requestAnimationFrame(animFrame);

@@ -542,6 +542,9 @@ html, body {
   display: none;
   flex-direction: column;
   gap: 14px;
+  width: 100%;
+  max-width: 1840px;
+  margin: 0 auto;
   min-height: 100%;
 }
 
@@ -4775,5 +4778,144 @@ body[data-skin="holo-hud"] .panel::after {
   border-color: rgba(16, 232, 138, 0.42);
 }
 .bug-status-msg.hidden { display: none; }
+
+/* ============================================================================
+   APPLE-STYLE SPRING MORPH TRANSITION (MAXIMIZE / RESTORE) & WIDE LAYOUTS
+============================================================================ */
+.main-column {
+  position: relative;
+}
+
+.main-column::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  background: linear-gradient(
+    115deg,
+    transparent 0%,
+    rgba(255, 255, 255, 0.0) 35%,
+    rgba(190, 235, 255, 0.09) 50%,
+    rgba(255, 255, 255, 0.0) 65%,
+    transparent 100%
+  );
+  transform: translateX(-60%);
+  z-index: 60;
+}
+
+.deck-viewport {
+  transform-origin: center center;
+  will-change: transform, opacity;
+}
+
+@keyframes helionMorphExpand {
+  0% {
+    transform: scale(0.945) translateY(8px);
+    opacity: 0.72;
+    filter: blur(2px);
+  }
+  62% {
+    transform: scale(1.006) translateY(-1px);
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes helionMorphRestore {
+  0% {
+    transform: scale(1.045) translateY(-6px);
+    opacity: 0.78;
+    filter: blur(1.8px);
+  }
+  65% {
+    transform: scale(0.996) translateY(1px);
+    opacity: 1;
+    filter: blur(0);
+  }
+  100% {
+    transform: scale(1) translateY(0);
+    opacity: 1;
+    filter: blur(0);
+  }
+}
+
+@keyframes helionSheenSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-65%);
+  }
+  30% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(65%);
+  }
+}
+
+body:not([data-anim="reduced"]).window-morph-expand .deck-viewport {
+  animation: helionMorphExpand 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+body:not([data-anim="reduced"]).window-morph-restore .deck-viewport {
+  animation: helionMorphRestore 340ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+body:not([data-anim="reduced"]).window-morph-expand .main-column::after,
+body:not([data-anim="reduced"]).window-morph-restore .main-column::after {
+  animation: helionSheenSweep 420ms ease-out both;
+}
+
+/* Maximized / Tall Viewport Anti-Stretch Safeguards */
+@media (min-height: 980px) {
+  #view-cockpit.active {
+    height: auto;
+    min-height: 100%;
+  }
+  .cockpit-top-grid {
+    flex: 0 0 auto;
+    min-height: 390px;
+    max-height: 520px;
+    height: clamp(390px, 48vh, 520px);
+  }
+  .cockpit-bottom-grid {
+    min-height: 260px;
+    max-height: 340px;
+  }
+}
+
+/* Spacious Wide / Maximized Layout Tuning */
+@media (min-width: 1680px) {
+  .deck-viewport {
+    padding: 18px 26px;
+  }
+  .cockpit-top-grid {
+    grid-template-columns: 340px minmax(480px, 1fr) 390px;
+    gap: 18px;
+  }
+  .dial-svg-wrap {
+    width: 256px;
+    height: 256px;
+  }
+  .cockpit-bottom-grid {
+    gap: 18px;
+  }
+  .vitals-grid {
+    gap: 12px;
+  }
+  .oc-basic-grid,
+  .oc-expert-grid,
+  .thermal-top-grid,
+  .settings-grid {
+    gap: 18px;
+  }
+}
+
 
 

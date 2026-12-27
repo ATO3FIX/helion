@@ -497,6 +497,11 @@ def launch_gtk_app(
             self._captured = False
             self._exit_code = 0
             self._force_quit = False
+            self._orig_size = (width, height)
+            self._prev_size = (width, height)
+            self._last_maximized = False
+            self._btn_maximize: Optional[Gtk.Button] = None
+            self._btn_restore: Optional[Gtk.Button] = None
 
         def do_activate(self) -> None:
             style_mgr = Adw.StyleManager.get_default()
@@ -523,6 +528,30 @@ def launch_gtk_app(
                     letter-spacing: 2px;
                     color: #8A99B0;
                 }
+                headerbar.helion-titlebar button.helion-win-btn {
+                    min-width: 26px;
+                    min-height: 26px;
+                    padding: 0;
+                    margin: 0 2px;
+                    border-radius: 999px;
+                    color: #9FB0C7;
+                    background: rgba(255, 255, 255, 0.04);
+                    border: 1px solid rgba(255, 255, 255, 0.08);
+                    transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
+                }
+                headerbar.helion-titlebar button.helion-win-btn:hover {
+                    color: #FFFFFF;
+                    background: rgba(0, 229, 255, 0.14);
+                    border-color: rgba(0, 229, 255, 0.42);
+                }
+                headerbar.helion-titlebar button.helion-win-btn:active {
+                    background: rgba(0, 229, 255, 0.24);
+                }
+                headerbar.helion-titlebar button.helion-win-btn.is-active {
+                    color: #00E5FF;
+                    background: rgba(0, 229, 255, 0.12);
+                    border-color: rgba(0, 229, 255, 0.38);
+                }
                 """
             )
             display = Gdk.Display.get_default()
@@ -542,9 +571,30 @@ def launch_gtk_app(
             if not screenshot_path:
                 header = Adw.HeaderBar()
                 header.add_css_class("helion-titlebar")
+                header.set_decoration_layout(":close")
                 title_lbl = Gtk.Label(label="HELION  //  PHN16-73 COMMAND SUITE")
                 title_lbl.add_css_class("title")
                 header.set_title_widget(title_lbl)
+
+                # Pack right-to-left next to Close -> visual order: [Restore] [Maximize] [Close]
+                btn_max = Gtk.Button.new_from_icon_name("window-maximize-symbolic")
+                btn_max.add_css_class("flat")
+                btn_max.add_css_class("circular")
+                btn_max.add_css_class("helion-win-btn")
+                btn_max.set_tooltip_text("Maximize window")
+                btn_max.connect("clicked", self._on_maximize_clicked)
+                header.pack_end(btn_max)
+
+                btn_restore = Gtk.Button.new_from_icon_name("view-restore-symbolic")
+                btn_restore.add_css_class("flat")
+                btn_restore.add_css_class("circular")
+                btn_restore.add_css_class("helion-win-btn")
+                btn_restore.set_tooltip_text(f"Restore original window size ({width}×{height})")
+                btn_restore.connect("clicked", self._on_restore_clicked)
+                header.pack_end(btn_restore)
+
+                self._btn_maximize = btn_max
+                self._btn_restore = btn_restore
                 toolbar_view.add_top_bar(header)
 
             settings = WebKit.Settings()
@@ -571,6 +621,7 @@ def launch_gtk_app(
             self.window = win
             self.webview = webview
             win.connect("close-request", self._on_close_request)
+            win.connect("notify::maximized", self._on_maximized_changed)
 
             if not screenshot_path:
                 self._start_tray()
@@ -589,6 +640,68 @@ def launch_gtk_app(
             if screenshot_path:
                 # Safety timeout in case load-changed never fires
                 GLib.timeout_add(12000, self._on_timeout)
+
+        def _trigger_window_morph(self, direction: str) -> None:
+            if self.webview is None:
+                return
+            mode = "maximize" if direction == "maximize" else "restore"
+            js = f"window.__helionWindowMorph && window.__helionWindowMorph('{mode}');"
+            try:
+                self.webview.evaluate_javascript(js, -1, None, None, None, None, None)
+            except Exception:
+                try:
+                    self.webview.evaluate_javascript(js, -1, None, None, None)
+                except Exception:
+                    pass
+
+        def _on_maximized_changed(self, win: Adw.ApplicationWindow, _pspec: Any) -> None:
+            is_max = bool(win.is_maximized())
+            if self._btn_maximize is not None:
+                if is_max:
+                    self._btn_maximize.set_icon_name("window-restore-symbolic")
+                    self._btn_maximize.set_tooltip_text("Unmaximize window")
+                    self._btn_maximize.add_css_class("is-active")
+                else:
+                    self._btn_maximize.set_icon_name("window-maximize-symbolic")
+                    self._btn_maximize.set_tooltip_text("Maximize window")
+                    self._btn_maximize.remove_css_class("is-active")
+            if self._btn_restore is not None:
+                if is_max:
+                    self._btn_restore.add_css_class("is-active")
+                else:
+                    self._btn_restore.remove_css_class("is-active")
+            if is_max != self._last_maximized:
+                self._last_maximized = is_max
+                self._trigger_window_morph("maximize" if is_max else "restore")
+
+        def _on_maximize_clicked(self, _btn: Gtk.Button) -> None:
+            if self.window is None:
+                return
+            if self.window.is_maximized():
+                self._trigger_window_morph("restore")
+                self.window.unmaximize()
+            else:
+                w = self.window.get_width()
+                h = self.window.get_height()
+                if w >= 900 and h >= 600:
+                    self._prev_size = (w, h)
+                self._trigger_window_morph("maximize")
+                self.window.maximize()
+
+        def _on_restore_clicked(self, _btn: Gtk.Button) -> None:
+            if self.window is None:
+                return
+            self._trigger_window_morph("restore")
+            if self.window.is_maximized():
+                self.window.unmaximize()
+            ow, oh = self._orig_size
+
+            def _apply_orig() -> bool:
+                if self.window is not None and not self.window.is_maximized():
+                    self.window.set_default_size(ow, oh)
+                return False
+
+            GLib.timeout_add(30, _apply_orig)
 
         def _start_minimized_enabled(self) -> bool:
             if backend is None:

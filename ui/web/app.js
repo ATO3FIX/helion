@@ -61,6 +61,7 @@
     scanMode: "core",
     scanCoreScope: "both",
     scanClocksOnly: true,
+    scanAutoFanBoost: true,
     scanWorkloadType: "fp32_fma",
     lastScanState: null,
     pendingDriverJob: null,
@@ -2565,7 +2566,8 @@
     } else if (state.scanTarget === "gpu") {
       incEl.value = 15; ceilEl.value = 300;
     } else {
-      incEl.value = 200; ceilEl.value = 5400;
+      incEl.value = 200;
+      ceilEl.value = state.scanCoreScope === "e_only" ? 4700 : 5400;
     }
   }
 
@@ -2574,6 +2576,7 @@
     const scopeGrp = document.getElementById("scan-core-scope-group");
     if (scopeGrp) scopeGrp.classList.toggle("hidden", state.scanTarget !== "cpu");
     setSwitchById("scan-toggle-clocks-only", state.scanClocksOnly !== false);
+    setSwitchById("scan-toggle-fan-boost", state.scanAutoFanBoost !== false);
     populateScanWorkloads();
     if (!list) return;
     const modes = SCAN_MODES[state.scanTarget] || SCAN_MODES.gpu;
@@ -2604,23 +2607,23 @@
   }
 
   function updateScanBackoffScale() {
-    const lbl = document.getElementById("lbl-scan-backoff");
+    const lblText = document.getElementById("lbl-scan-backoff-text");
     const s = document.getElementById("scan-backoff");
     const v = document.getElementById("val-scan-backoff");
     const ticks = document.getElementById("ticks-scan-backoff");
-    if (!s || !lbl || !v) return;
+    if (!s || !lblText || !v) return;
     if (state.scanTarget === "gpu" && state.scanMode === "vram") {
-      lbl.textContent = "SAFETY BACKOFF MARGIN (VRAM)";
+      lblText.textContent = "SAFETY BACKOFF MARGIN (VRAM)";
       s.min = 50; s.max = 300; s.step = 50; s.value = 150;
       v.textContent = "150 MHz";
       if (ticks) ticks.innerHTML = "<span>50 MHz</span><span>150 MHz</span><span>250 MHz</span><span>300 MHz</span>";
     } else if (state.scanTarget === "gpu") {
-      lbl.textContent = "SAFETY BACKOFF MARGIN (CORE)";
+      lblText.textContent = "SAFETY BACKOFF MARGIN (CORE)";
       s.min = 15; s.max = 60; s.step = 15; s.value = 30;
       v.textContent = "30 MHz";
       if (ticks) ticks.innerHTML = "<span>15 MHz</span><span>30 MHz</span><span>45 MHz</span><span>60 MHz</span>";
     } else {
-      lbl.textContent = "SAFETY BACKOFF MARGIN (STEPS)";
+      lblText.textContent = "SAFETY BACKOFF MARGIN (STEPS)";
       s.min = 1; s.max = 3; s.step = 1; s.value = 1;
       v.textContent = "1 step";
       if (ticks) ticks.innerHTML = "<span>1 step</span><span>2 steps</span><span>3 steps</span>";
@@ -2668,7 +2671,12 @@
 
     setText("scan-progress-pct", `${Math.round(pct)}%`);
     setBar("scan-progress-bar", pct);
-    setText("scan-stat-phase", String(scan.phase || (running ? "SCANNING" : "IDLE")).toUpperCase());
+    const rawPhase = String(scan.phase || (running ? "SCANNING" : "IDLE")).toLowerCase();
+    const paceCnt = Number(scan.thermal_pace_events || 0);
+    const phaseLabel = rawPhase === "thermal_pacing"
+      ? (paceCnt > 0 ? `THERMAL PACING (x${paceCnt})` : "THERMAL PACING")
+      : rawPhase.replace(/_/g, " ").toUpperCase();
+    setText("scan-stat-phase", phaseLabel);
     setText("scan-stat-step", formatScanStepObj(scan.current_step));
     setText("scan-stat-best", formatScanSummaryObj(scan.best_stable));
     setText(
@@ -3662,6 +3670,7 @@
       b.addEventListener("click", () => {
         state.scanCoreScope = b.getAttribute("data-corescope") || "both";
         document.querySelectorAll("#scan-core-scope-pills .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+        syncScanStepInputs();
       });
     });
 
@@ -3669,6 +3678,11 @@
       state.scanClocksOnly = !state.scanClocksOnly;
       setSwitchById("scan-toggle-clocks-only", state.scanClocksOnly);
       renderScanModeCards();
+    });
+
+    onClick("scan-toggle-fan-boost", () => {
+      state.scanAutoFanBoost = !(state.scanAutoFanBoost !== false);
+      setSwitchById("scan-toggle-fan-boost", state.scanAutoFanBoost);
     });
 
     document.getElementById("scan-workload-select")?.addEventListener("change", (ev) => {
@@ -3700,6 +3714,7 @@
         mode: state.scanMode,
         core_scope: state.scanCoreScope || "both",
         clocks_only: state.scanClocksOnly !== false,
+        auto_fan_boost: state.scanAutoFanBoost !== false,
         workload_type: state.scanWorkloadType,
         step_seconds,
         max_temp_c,
@@ -3717,6 +3732,7 @@
       } else {
         params.safety_margin_steps = backoff;
         params.cpu_step_mhz = stepInc;
+        params.cpu_max_mhz = maxCeil;
       }
       const res = await apiAction("start_oc_scan", params);
       if (res && res.ok && res.result) renderAutoScanState(res.result);

@@ -1388,6 +1388,16 @@
                   </button>
                 </div>
 
+                <div class="hw-switch-card scan-toggle-row">
+                  <div class="sw-info">
+                    <span class="sw-name">Auto-Boost Fans During Scan</span>
+                    <span class="sw-desc">Temporarily boosts AeroBlade fans to Turbo while scanning, then restores automatically</span>
+                  </div>
+                  <button type="button" class="aero-toggle" id="scan-toggle-fan-boost" role="switch" aria-checked="true">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+
                 <div class="scan-extra-row">
                   <div class="policy-group">
                     <label class="policy-label" for="scan-workload-select">STRESS WORKLOAD</label>
@@ -1417,16 +1427,16 @@
 
                   <div class="fader-row compact">
                     <div class="fader-head">
-                      <label for="scan-max-temp">THERMAL GUARD CEILING <button type="button" class="help-tip" data-tip="Auto-Scan immediately halts stepping and backs off safely if silicon temperature reaches this ceiling.">?</button></label>
+                      <label for="scan-max-temp">THERMAL PACE TARGET <button type="button" class="help-tip" data-tip="Target temperature for adaptive thermal pacing. When reached, Auto-Scan engages hardware Intel DTT TCC ceiling, Turbo fans, and brief duty-cycle cooling pauses so the scan continues smoothly instead of aborting. Hard emergency stop remains at 99°C CPU / 92°C GPU.">?</button></label>
                       <span class="fader-val mono" id="val-scan-max-temp">85 °C</span>
                     </div>
-                    <input type="range" id="scan-max-temp" class="aero-slider" min="75" max="92" step="1" value="85" />
-                    <div class="fader-ticks mono"><span>75°C</span><span>80°C</span><span>85°C</span><span>92°C</span></div>
+                    <input type="range" id="scan-max-temp" class="aero-slider" min="75" max="95" step="1" value="85" />
+                    <div class="fader-ticks mono"><span>75°C</span><span>80°C</span><span>85°C</span><span>95°C</span></div>
                   </div>
 
                   <div class="fader-row compact">
                     <div class="fader-head">
-                      <label for="scan-backoff" id="lbl-scan-backoff">SAFETY BACKOFF MARGIN (CORE) <button type="button" class="help-tip" data-tip="Safety margin subtracted from the highest passing step to compute your rock-solid daily Verified Safe Result.">?</button></label>
+                      <label for="scan-backoff" id="lbl-scan-backoff"><span id="lbl-scan-backoff-text">SAFETY BACKOFF MARGIN (CORE)</span> <button type="button" class="help-tip" data-tip="Safety margin subtracted from the highest passing step to compute your rock-solid daily Verified Safe Result.">?</button></label>
                       <span class="fader-val mono" id="val-scan-backoff">30 MHz</span>
                     </div>
                     <input type="range" id="scan-backoff" class="aero-slider cyan" min="15" max="60" step="15" value="30" />

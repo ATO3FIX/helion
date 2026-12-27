@@ -1315,8 +1315,11 @@ class FallbackPHN1673Backend:
                 mode = str(params.get("mode", "core" if target == "gpu" else "clocks_only")).lower()
                 core_scope = str(params.get("core_scope", "both")).lower()
                 clocks_only = bool(params.get("clocks_only", True))
+                auto_fan_boost = bool(params.get("auto_fan_boost", True))
                 workload_type = str(params.get("workload_type", "fp32_fma" if target == "gpu" else "fp64_fma")).lower()
                 max_t = int(params.get("max_temp_c", 85))
+                cpu_max_mhz = params.get("cpu_max_mhz")
+                pace_events = 0
                 if target == "gpu":
                     hist = [
                         {"step": 1, "label": "+0 MHz", "offset_mhz": 0, "score": 100.0, "clock_mhz": 2160, "temp_c": 64.0, "power_w": 112.0, "status": "pass"},
@@ -1345,14 +1348,17 @@ class FallbackPHN1673Backend:
                         "[VERIFY] Final validation pass PASSED (2340 MHz @ 77.4°C, 0 Xids). Ready to apply.",
                     ]
                 else:
+                    cap_lbl = int(cpu_max_mhz) if (cpu_max_mhz and int(cpu_max_mhz) >= 2000) else (4700 if core_scope == "e_only" else 5200)
+                    prefix = "E" if core_scope == "e_only" else "P"
+                    pace_events = 1
                     hist = [
-                        {"step": 1, "label": "P 4600MHz", "offset_mhz": 4600, "score": 412.0, "clock_mhz": 4580, "temp_c": 66.0, "power_w": 65.0, "status": "pass"},
-                        {"step": 2, "label": "P 4800MHz", "offset_mhz": 4800, "score": 476.0, "clock_mhz": 4790, "temp_c": 73.5, "power_w": 85.0, "status": "pass"},
-                        {"step": 3, "label": "P 5000MHz", "offset_mhz": 5000, "score": 528.0, "clock_mhz": 4990, "temp_c": 79.0, "power_w": 105.0, "status": "pass"},
-                        {"step": 4, "label": "P 5200MHz", "offset_mhz": 5200, "score": 562.0, "clock_mhz": 5180, "temp_c": 84.2, "power_w": 125.0, "status": "pass"},
+                        {"step": 1, "label": f"{prefix} {cap_lbl - 600}MHz", "offset_mhz": cap_lbl - 600, "score": 412.0, "clock_mhz": cap_lbl - 620, "temp_c": max(66.0, max_t - 9.0), "power_w": 65.0, "status": "passed", "thermal_paced": False, "pace_events": 0},
+                        {"step": 2, "label": f"{prefix} {cap_lbl - 400}MHz", "offset_mhz": cap_lbl - 400, "score": 476.0, "clock_mhz": cap_lbl - 410, "temp_c": max(73.5, max_t - 4.0), "power_w": 85.0, "status": "passed", "thermal_paced": False, "pace_events": 0},
+                        {"step": 3, "label": f"{prefix} {cap_lbl - 200}MHz", "offset_mhz": cap_lbl - 200, "score": 528.0, "clock_mhz": cap_lbl - 210, "temp_c": float(max_t) + 1.0, "power_w": 105.0, "status": "passed", "thermal_paced": True, "pace_events": 1},
+                        {"step": 4, "label": f"Verified {prefix} {cap_lbl - 200}MHz", "offset_mhz": cap_lbl - 200, "score": 562.0, "clock_mhz": cap_lbl - 220, "temp_c": float(max_t) - 0.8, "power_w": 98.0, "status": "verified", "thermal_paced": False, "pace_events": 0},
                     ]
-                    best = {"p_max_mhz": 5200 if core_scope != "e_only" else None, "e_max_mhz": 4600 if core_scope != "p_only" else None, "core_scope": core_scope}
-                    ver = {"target": "cpu", "mode": mode, "core_scope": core_scope, "clocks_only": clocks_only, "p_max_mhz": 5000 if core_scope != "e_only" else None, "e_max_mhz": 4400 if core_scope != "p_only" else None}
+                    best = {"p_max_mhz": (cap_lbl - 200) if core_scope != "e_only" else None, "e_max_mhz": (cap_lbl - 200) if core_scope == "e_only" else (4600 if core_scope != "p_only" else None), "core_scope": core_scope}
+                    ver = {"target": "cpu", "mode": mode, "core_scope": core_scope, "clocks_only": clocks_only, "p_max_mhz": (cap_lbl - 200) if core_scope != "e_only" else None, "e_max_mhz": (cap_lbl - 200) if core_scope == "e_only" else (4400 if core_scope != "p_only" else None)}
                     wl_info = {
                         "engine": "Native C Mixed Workload" if workload_type == "mixed_3d_cache" else "Native C AVX/FMA",
                         "title": "3D Physics, Int Hash & Cache Sweep" if workload_type == "mixed_3d_cache" else "Heavy FP64 Floating-Point Math",
@@ -1361,7 +1367,8 @@ class FallbackPHN1673Backend:
                         "voltage_policy": "STRICTLY CLOCKS ONLY (NO VOLTAGE)" if clocks_only else "ALLOWS VOLTAGE / POWER TUNING",
                     }
                     logs = [
-                        f"[AUTO-SCAN] Starting CPU scanner (mode={mode}, scope={core_scope}, clocks_only={clocks_only}, guard={max_t}°C)",
+                        f"[AUTO-SCAN] Starting CPU scanner (mode={mode}, scope={core_scope}, clocks_only={clocks_only}, target={max_t}°C, fan_boost={auto_fan_boost})",
+                        f"[THERMAL PACE] {prefix} {cap_lbl - 200}MHz: CPU temp {max_t + 1.0:.1f}°C >= {max_t}°C — duty-cycle cooling & continuing scan",
                         "[VERIFY] Passed with zero voltage adjustments and 0 MCEs.",
                     ]
                 self._oc_scan = {
@@ -1370,6 +1377,8 @@ class FallbackPHN1673Backend:
                     "mode": mode,
                     "core_scope": core_scope,
                     "clocks_only": clocks_only,
+                    "auto_fan_boost": auto_fan_boost,
+                    "thermal_pace_events": pace_events,
                     "workload_type": workload_type,
                     "workload_info": wl_info,
                     "phase": "completed",

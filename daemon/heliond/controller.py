@@ -232,16 +232,19 @@ class HelionController:
             nvml=self.nvml,
             read_cpu_metrics_cb=self._scanner_cpu_metrics,
         )
+        self.fan_engine = FanCurveEngine(
+            apply_pwm_cb=self._apply_curve_pwm,
+            read_temps_cb=self._read_curve_temps,
+        )
         self.oc_scanner = OcScanner(
             nvml=self.nvml,
             silicon=self.silicon,
             msr=self.msr,
             read_cpu_metrics_cb=self._scanner_cpu_metrics,
             persist_cb=self._persist_state,
-        )
-        self.fan_engine = FanCurveEngine(
-            apply_pwm_cb=self._apply_curve_pwm,
-            read_temps_cb=self._read_curve_temps,
+            thermal_limits=self.thermal_limits,
+            fan_boost_enter_cb=self._scan_enter_fan_boost,
+            fan_boost_exit_cb=self._scan_exit_fan_boost,
         )
 
         # Persisted control state (authoritative when driver sysfs is absent)
@@ -374,6 +377,53 @@ class HelionController:
             return True, None
         except HardwareAccessError as exc:
             return False, exc.message
+
+    def _scan_enter_fan_boost(self) -> Dict[str, Any]:
+        """Temporarily engage Turbo fans for Auto-OC Scan thermal headroom; return snapshot to restore."""
+        with self._lock:
+            live_mode = self.driver.read_fan_telemetry(self._fan_mode).get("mode") or self._fan_mode
+            snap_mode = "curve" if (self._fan_mode == "curve" and self.fan_engine.is_active) else str(live_mode)
+            snap: Dict[str, Any] = {
+                "changed": False,
+                "mode": snap_mode,
+                "cpu_pwm": self._manual_cpu_pwm,
+                "gpu_pwm": self._manual_gpu_pwm,
+                "curve_was_active": self.fan_engine.is_active,
+            }
+            feats = self.driver.get_capabilities()
+            if not feats.get("fan_control") or snap_mode == "turbo":
+                return snap
+            if self.fan_engine.is_active:
+                self.fan_engine.stop()
+            try:
+                self.driver.set_fan_mode("turbo")
+                self._fan_mode = "turbo"
+                snap["changed"] = True
+            except HardwareAccessError:
+                if snap["curve_was_active"]:
+                    self.fan_engine.start()
+            return snap
+
+    def _scan_exit_fan_boost(self, snap: Optional[Dict[str, Any]]) -> None:
+        """Restore exact previous fan mode / manual PWMs / custom curve after Auto-OC Scan exits."""
+        if not snap or not snap.get("changed"):
+            return
+        with self._lock:
+            mode = str(snap.get("mode") or "auto")
+            try:
+                if mode == "manual":
+                    cpu_p = int(snap.get("cpu_pwm", 50))
+                    gpu_p = int(snap.get("gpu_pwm", 50))
+                    self.driver.set_fan_pwm(cpu_p, gpu_p)
+                    self._fan_mode = "manual"
+                elif mode == "curve":
+                    self._fan_mode = "curve"
+                    self.fan_engine.start()
+                elif mode in VALID_FAN_MODES:
+                    self.driver.set_fan_mode(mode)
+                    self._fan_mode = mode
+            except HardwareAccessError:
+                pass
 
     def _persist_state(self) -> None:
         rgb_blk = self.rgb.get_telemetry_block()

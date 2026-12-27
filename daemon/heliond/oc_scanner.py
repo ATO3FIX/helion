@@ -286,6 +286,41 @@ def _py_cpu_worker(args: Tuple[int, float, Optional[List[int]], str]) -> Tuple[b
     return True, count
 
 
+def _interpret_sample(res: Tuple[Any, Optional[str]]) -> Tuple[str, Optional[str]]:
+    """Normalize sample_cb return value: legacy (bool, reason) or ('ok'|'pace'|'abort', reason)."""
+    state, reason = res
+    if isinstance(state, bool):
+        return ("ok", None) if state else ("abort", reason)
+    action = str(state or "ok").strip().lower()
+    if action in ("ok", "pace", "abort"):
+        return action, reason
+    return "abort", reason
+
+
+def _cooldown_wait(
+    *,
+    stop_event: threading.Event,
+    cooldown_ready_cb: Optional[Callable[[], bool]],
+    max_wait_s: float = 2.5,
+    tick_s: float = 0.25,
+) -> None:
+    """Pause briefly in interruptible ticks until temp drops below hysteresis target or max_wait_s expires."""
+    waited = 0.0
+    while waited < max_wait_s:
+        if stop_event.is_set():
+            return
+        if cooldown_ready_cb is not None:
+            try:
+                if cooldown_ready_cb():
+                    return
+            except Exception:
+                pass
+        step = min(tick_s, max_wait_s - waited)
+        if stop_event.wait(step):
+            return
+        waited += step
+
+
 def _count_dmesg_pattern(pattern: str) -> Optional[int]:
     """Best-effort count of dmesg lines matching pattern (e.g., 'NVRM: Xid' or 'mce:')."""
     try:
@@ -566,36 +601,75 @@ class CudaStressRunner:
         mode: str,
         duration_s: float,
         stop_event: threading.Event,
-        sample_cb: Optional[Callable[[], Tuple[bool, Optional[str]]]] = None,
+        sample_cb: Optional[Callable[[], Tuple[Any, Optional[str]]]] = None,
+        on_pace_cb: Optional[Callable[[str, int], None]] = None,
+        cooldown_ready_cb: Optional[Callable[[], bool]] = None,
     ) -> Dict[str, Any]:
         if self._proc is None or self._proc.poll() is not None:
             raise HardwareAccessError("CUDA runner not initialized", code="cuda_error")
 
-        start = time.monotonic()
-        deadline = start + max(0.5, duration_s)
+        target_dur = max(0.5, float(duration_s))
+        wall_start = time.monotonic()
+        wall_deadline = wall_start + max(target_dur * 3.0 + 4.0, 12.0)
+        active_compute_s = 0.0
+        pace_events = 0
         total_fma = 0
         total_vram = 0
         fma_flops_pb = 524288 * 4096 * 8
         vram_bytes_pb = 32 * 1024 * 1024 * 12
 
-        while time.monotonic() < deadline:
+        while active_compute_s < target_dur and time.monotonic() < wall_deadline:
             if stop_event.is_set():
-                return {"ok": False, "aborted": True, "reason": "Aborted by user", "score": 0.0}
-            rem = max(0.1, min(0.35, deadline - time.monotonic()))
+                return {
+                    "ok": False,
+                    "aborted": True,
+                    "reason": "Aborted by user",
+                    "score": 0.0,
+                    "thermal_paced": pace_events > 0,
+                    "pace_events": pace_events,
+                }
+            rem = max(0.1, min(0.35, target_dur - active_compute_s))
+            b_t0 = time.monotonic()
             resp = self._call({"cmd": "burst", "mode": mode, "burst_s": rem})
+            b_elapsed = max(0.05, time.monotonic() - b_t0)
             if not resp.get("ok"):
-                return {"ok": False, "aborted": False, "reason": resp.get("reason") or "CUDA error", "score": 0.0}
+                return {
+                    "ok": False,
+                    "aborted": False,
+                    "reason": resp.get("reason") or "CUDA error",
+                    "score": 0.0,
+                    "thermal_paced": pace_events > 0,
+                    "pace_events": pace_events,
+                }
+            active_compute_s += b_elapsed
             total_fma += int(resp.get("fma_batches", 0))
             total_vram += int(resp.get("vram_batches", 0))
             fma_flops_pb = int(resp.get("fma_flops_per_batch", fma_flops_pb))
             vram_bytes_pb = int(resp.get("vram_bytes_per_batch", vram_bytes_pb))
 
             if sample_cb is not None:
-                healthy, stop_reason = sample_cb()
-                if not healthy:
-                    return {"ok": False, "aborted": False, "reason": stop_reason or "Thermal/safety limit", "score": 0.0}
+                action, stop_reason = _interpret_sample(sample_cb())
+                if action == "abort":
+                    return {
+                        "ok": False,
+                        "aborted": False,
+                        "reason": stop_reason or "Emergency thermal/safety limit",
+                        "score": 0.0,
+                        "thermal_paced": pace_events > 0,
+                        "pace_events": pace_events,
+                    }
+                if action == "pace" and active_compute_s < target_dur and time.monotonic() < wall_deadline:
+                    pace_events += 1
+                    if on_pace_cb is not None:
+                        on_pace_cb(stop_reason or "", pace_events)
+                    _cooldown_wait(
+                        stop_event=stop_event,
+                        cooldown_ready_cb=cooldown_ready_cb,
+                        max_wait_s=2.5,
+                        tick_s=0.25,
+                    )
 
-        elapsed = max(0.001, time.monotonic() - start)
+        elapsed = max(0.001, active_compute_s)
         if mode == "vram":
             score = round((total_vram * vram_bytes_pb / 1e9) / elapsed, 1)
         else:
@@ -608,6 +682,8 @@ class CudaStressRunner:
             "unit": "GB/s" if mode == "vram" else "TFLOP/s",
             "batches": total_fma + total_vram,
             "elapsed_s": round(elapsed, 2),
+            "thermal_paced": pace_events > 0,
+            "pace_events": pace_events,
         }
 
     def cleanup(self) -> None:
@@ -678,17 +754,23 @@ class CpuStressRunner:
         threads: int,
         duration_s: float,
         stop_event: threading.Event,
-        sample_cb: Optional[Callable[[], Tuple[bool, Optional[str]]]] = None,
+        sample_cb: Optional[Callable[[], Tuple[Any, Optional[str]]]] = None,
+        on_pace_cb: Optional[Callable[[str, int], None]] = None,
+        cooldown_ready_cb: Optional[Callable[[], bool]] = None,
         cpu_ids: Optional[List[int]] = None,
         workload_type: str = "fp64_fma",
     ) -> Dict[str, Any]:
-        """Run affinity-pinned multi-core numerical stress for duration_s seconds, polling sample_cb for safety."""
+        """Run affinity-pinned multi-core stress in self-verifying 0.65s bursts with adaptive thermal pacing."""
         import json as _json
 
         mode_idx = 1 if workload_type == "mixed_3d_cache" else 0
         bin_path = self._ensure_binary()
         dur = max(0.5, float(duration_s))
         pin_set = set(cpu_ids) if cpu_ids else None
+        wall_start = time.monotonic()
+        wall_deadline = wall_start + max(dur * 3.0 + 5.0, 14.0)
+        active_compute_s = 0.0
+        pace_events = 0
 
         def _pin_child() -> None:
             if pin_set and hasattr(os, "sched_setaffinity"):
@@ -698,85 +780,249 @@ class CpuStressRunner:
                     pass
 
         if bin_path is not None:
-            proc = subprocess.Popen(
-                [str(bin_path), str(max(1, int(threads))), f"{dur:.2f}", str(mode_idx)],
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                preexec_fn=_pin_child if pin_set else None,
-            )
-            aborted = False
-            stop_reason: Optional[str] = None
-            while proc.poll() is None:
+            weighted_gflops_num = 0.0
+            while active_compute_s < dur and time.monotonic() < wall_deadline:
                 if stop_event.is_set():
-                    aborted = True
-                    stop_reason = "Aborted by user"
-                    proc.terminate()
-                    break
+                    return {
+                        "ok": False,
+                        "aborted": True,
+                        "reason": "Aborted by user",
+                        "score": 0.0,
+                        "thermal_paced": pace_events > 0,
+                        "pace_events": pace_events,
+                    }
+
+                # Pre-burst thermal check: briefly cool before launching next burst if still hot
                 if sample_cb is not None:
-                    healthy, reason = sample_cb()
-                    if not healthy:
-                        stop_reason = reason or "Thermal/safety limit reached"
+                    pre_action, pre_reason = _interpret_sample(sample_cb())
+                    if pre_action == "abort":
+                        return {
+                            "ok": False,
+                            "aborted": False,
+                            "reason": pre_reason or "Emergency thermal/safety limit reached",
+                            "score": 0.0,
+                            "thermal_paced": pace_events > 0,
+                            "pace_events": pace_events,
+                        }
+                    if pre_action == "pace":
+                        pace_events += 1
+                        if on_pace_cb is not None:
+                            on_pace_cb(pre_reason or "", pace_events)
+                        _cooldown_wait(
+                            stop_event=stop_event,
+                            cooldown_ready_cb=cooldown_ready_cb,
+                            max_wait_s=2.5,
+                            tick_s=0.25,
+                        )
+                        if stop_event.is_set():
+                            return {
+                                "ok": False,
+                                "aborted": True,
+                                "reason": "Aborted by user",
+                                "score": 0.0,
+                                "thermal_paced": pace_events > 0,
+                                "pace_events": pace_events,
+                            }
+
+                slice_dur = max(0.35, min(0.65, dur - active_compute_s))
+                proc = subprocess.Popen(
+                    [str(bin_path), str(max(1, int(threads))), f"{slice_dur:.2f}", str(mode_idx)],
+                    stdout=subprocess.PIPE,
+                    stderr=subprocess.PIPE,
+                    text=True,
+                    preexec_fn=_pin_child if pin_set else None,
+                )
+                aborted = False
+                stop_reason: Optional[str] = None
+                needs_pace = False
+                pace_reason: Optional[str] = None
+                while proc.poll() is None:
+                    if stop_event.is_set():
+                        aborted = True
+                        stop_reason = "Aborted by user"
                         proc.terminate()
                         break
-                time.sleep(0.25)
+                    if sample_cb is not None:
+                        action, reason = _interpret_sample(sample_cb())
+                        if action == "abort":
+                            stop_reason = reason or "Emergency thermal/safety limit reached"
+                            proc.terminate()
+                            break
+                        if action == "pace":
+                            needs_pace = True
+                            pace_reason = reason
+                    time.sleep(0.2)
 
-            try:
-                out, err = proc.communicate(timeout=3.0)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                out, err = proc.communicate()
+                try:
+                    out, err = proc.communicate(timeout=3.0)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    out, err = proc.communicate()
 
-            if aborted:
-                return {"ok": False, "aborted": True, "reason": stop_reason, "score": 0.0}
-            if stop_reason:
-                return {"ok": False, "aborted": False, "reason": stop_reason, "score": 0.0}
-            try:
-                parsed = _json.loads((out or "").strip().splitlines()[-1])
-                ok = bool(parsed.get("ok")) and proc.returncode == 0
+                if aborted:
+                    return {
+                        "ok": False,
+                        "aborted": True,
+                        "reason": stop_reason,
+                        "score": 0.0,
+                        "thermal_paced": pace_events > 0,
+                        "pace_events": pace_events,
+                    }
+                if stop_reason:
+                    return {
+                        "ok": False,
+                        "aborted": False,
+                        "reason": stop_reason,
+                        "score": 0.0,
+                        "thermal_paced": pace_events > 0,
+                        "pace_events": pace_events,
+                    }
+                try:
+                    parsed = _json.loads((out or "").strip().splitlines()[-1])
+                    ok = bool(parsed.get("ok")) and proc.returncode == 0
+                    if not ok:
+                        return {
+                            "ok": False,
+                            "aborted": False,
+                            "reason": "CPU FP64 numerical checksum mismatch (instability detected)",
+                            "score": 0.0,
+                            "thermal_paced": pace_events > 0,
+                            "pace_events": pace_events,
+                        }
+                    slice_elapsed = max(0.05, float(parsed.get("elapsed_s", slice_dur)))
+                    active_compute_s += slice_elapsed
+                    weighted_gflops_num += float(parsed.get("gflops", 0.0)) * slice_elapsed
+                except Exception:
+                    return {
+                        "ok": False,
+                        "aborted": False,
+                        "reason": f"CPU benchmark failed (rc={proc.returncode}): {(err or out).strip()}",
+                        "score": 0.0,
+                        "thermal_paced": pace_events > 0,
+                        "pace_events": pace_events,
+                    }
+
+                if sample_cb is not None and not needs_pace:
+                    post_action, post_reason = _interpret_sample(sample_cb())
+                    if post_action == "abort":
+                        return {
+                            "ok": False,
+                            "aborted": False,
+                            "reason": post_reason or "Emergency thermal/safety limit reached",
+                            "score": 0.0,
+                            "thermal_paced": pace_events > 0,
+                            "pace_events": pace_events,
+                        }
+                    if post_action == "pace":
+                        needs_pace = True
+                        pace_reason = post_reason
+
+                if needs_pace and active_compute_s < dur and time.monotonic() < wall_deadline:
+                    pace_events += 1
+                    if on_pace_cb is not None:
+                        on_pace_cb(pace_reason or "", pace_events)
+                    _cooldown_wait(
+                        stop_event=stop_event,
+                        cooldown_ready_cb=cooldown_ready_cb,
+                        max_wait_s=2.5,
+                        tick_s=0.25,
+                    )
+
+            avg_gflops = round(weighted_gflops_num / max(0.001, active_compute_s), 1)
+            return {
+                "ok": True,
+                "aborted": False,
+                "reason": None,
+                "score": avg_gflops,
+                "unit": "GFLOP/s",
+                "engine": "native_c_pthread",
+                "thermal_paced": pace_events > 0,
+                "pace_events": pace_events,
+            }
+
+        # Pure-Python ProcessPoolExecutor fallback (also sliced for thermal pacing)
+        n_workers = max(1, min(int(threads), len(cpu_ids) if cpu_ids else (os.cpu_count() or 4)))
+        total_blocks = 0
+        while active_compute_s < dur and time.monotonic() < wall_deadline:
+            if stop_event.is_set():
                 return {
-                    "ok": ok,
-                    "aborted": False,
-                    "reason": None if ok else "CPU FP64 numerical checksum mismatch (instability detected)",
-                    "score": round(float(parsed.get("gflops", 0.0)), 1),
-                    "unit": "GFLOP/s",
-                    "engine": "native_c_pthread",
+                    "ok": False,
+                    "aborted": True,
+                    "reason": "Aborted by user",
+                    "score": 0.0,
+                    "thermal_paced": pace_events > 0,
+                    "pace_events": pace_events,
                 }
-            except Exception:
+            slice_dur = max(0.35, min(0.65, dur - active_compute_s))
+            needs_pace = False
+            pace_reason = None
+            t0 = time.monotonic()
+            with ProcessPoolExecutor(max_workers=n_workers) as pool:
+                futs = [
+                    pool.submit(_py_cpu_worker, (i, slice_dur, list(cpu_ids) if cpu_ids else None, workload_type))
+                    for i in range(n_workers)
+                ]
+                while any(not f.done() for f in futs):
+                    if stop_event.is_set():
+                        pool.shutdown(wait=False, cancel_futures=True)
+                        return {
+                            "ok": False,
+                            "aborted": True,
+                            "reason": "Aborted by user",
+                            "score": 0.0,
+                            "thermal_paced": pace_events > 0,
+                            "pace_events": pace_events,
+                        }
+                    if sample_cb is not None:
+                        action, reason = _interpret_sample(sample_cb())
+                        if action == "abort":
+                            pool.shutdown(wait=False, cancel_futures=True)
+                            return {
+                                "ok": False,
+                                "aborted": False,
+                                "reason": reason,
+                                "score": 0.0,
+                                "thermal_paced": pace_events > 0,
+                                "pace_events": pace_events,
+                            }
+                        if action == "pace":
+                            needs_pace = True
+                            pace_reason = reason
+                    time.sleep(0.2)
+                results = [f.result() for f in futs]
+            slice_elapsed = max(0.05, time.monotonic() - t0)
+            if not all(r[0] for r in results):
                 return {
                     "ok": False,
                     "aborted": False,
-                    "reason": f"CPU benchmark failed (rc={proc.returncode}): {(err or out).strip()}",
+                    "reason": "CPU Python numerical checksum mismatch",
                     "score": 0.0,
+                    "thermal_paced": pace_events > 0,
+                    "pace_events": pace_events,
                 }
+            total_blocks += sum(r[1] for r in results)
+            active_compute_s += slice_elapsed
+            if needs_pace and active_compute_s < dur and time.monotonic() < wall_deadline:
+                pace_events += 1
+                if on_pace_cb is not None:
+                    on_pace_cb(pace_reason or "", pace_events)
+                _cooldown_wait(
+                    stop_event=stop_event,
+                    cooldown_ready_cb=cooldown_ready_cb,
+                    max_wait_s=2.5,
+                    tick_s=0.25,
+                )
 
-        # Pure-Python ProcessPoolExecutor fallback
-        n_workers = max(1, min(int(threads), len(cpu_ids) if cpu_ids else (os.cpu_count() or 4)))
-        t0 = time.monotonic()
-        with ProcessPoolExecutor(max_workers=n_workers) as pool:
-            futs = [pool.submit(_py_cpu_worker, (i, dur, list(cpu_ids) if cpu_ids else None, workload_type)) for i in range(n_workers)]
-            while any(not f.done() for f in futs):
-                if stop_event.is_set():
-                    pool.shutdown(wait=False, cancel_futures=True)
-                    return {"ok": False, "aborted": True, "reason": "Aborted by user", "score": 0.0}
-                if sample_cb is not None:
-                    healthy, reason = sample_cb()
-                    if not healthy:
-                        pool.shutdown(wait=False, cancel_futures=True)
-                        return {"ok": False, "aborted": False, "reason": reason, "score": 0.0}
-                time.sleep(0.25)
-            results = [f.result() for f in futs]
-        elapsed = max(0.001, time.monotonic() - t0)
-        all_ok = all(r[0] for r in results)
-        total_blocks = sum(r[1] for r in results)
-        score = round((total_blocks * 4096.0 / 1e6) / elapsed, 1)
+        score = round((total_blocks * 4096.0 / 1e6) / max(0.001, active_compute_s), 1)
         return {
-            "ok": all_ok,
+            "ok": True,
             "aborted": False,
-            "reason": None if all_ok else "CPU Python numerical checksum mismatch",
+            "reason": None,
             "score": score,
             "unit": "MFLOP/s",
             "engine": "python_mp",
+            "thermal_paced": pace_events > 0,
+            "pace_events": pace_events,
         }
 
 
@@ -790,12 +1036,18 @@ class OcScanner:
         msr: MsrOverclockController,
         read_cpu_metrics_cb: Callable[[], Dict[str, Any]],
         persist_cb: Optional[Callable[[], None]] = None,
+        thermal_limits: Optional[Any] = None,
+        fan_boost_enter_cb: Optional[Callable[[], Any]] = None,
+        fan_boost_exit_cb: Optional[Callable[[Any], None]] = None,
     ) -> None:
         self._nvml = nvml
         self._silicon = silicon
         self._msr = msr
         self._read_cpu_metrics = read_cpu_metrics_cb
         self._persist_cb = persist_cb
+        self._thermal_limits = thermal_limits
+        self._fan_boost_enter = fan_boost_enter_cb
+        self._fan_boost_exit = fan_boost_exit_cb
 
         self._lock = threading.RLock()
         self._stop_event = threading.Event()
@@ -808,6 +1060,9 @@ class OcScanner:
             "mode": None,
             "core_scope": "both",
             "clocks_only": True,
+            "auto_fan_boost": True,
+            "max_temp_c": 85.0,
+            "thermal_pace_events": 0,
             "workload_type": "fp32_fma",
             "workload_info": {
                 "engine": "Idle",
@@ -841,6 +1096,9 @@ class OcScanner:
                 "mode": self._state["mode"],
                 "core_scope": self._state.get("core_scope", "both"),
                 "clocks_only": bool(self._state.get("clocks_only", True)),
+                "auto_fan_boost": bool(self._state.get("auto_fan_boost", True)),
+                "max_temp_c": float(self._state.get("max_temp_c", 85.0)),
+                "thermal_pace_events": int(self._state.get("thermal_pace_events", 0)),
                 "workload_type": self._state.get("workload_type"),
                 "workload_info": dict(self._state["workload_info"]) if isinstance(self._state.get("workload_info"), dict) else None,
                 "phase": self._state["phase"],
@@ -949,6 +1207,9 @@ class OcScanner:
                 "mode": mode,
                 "core_scope": core_scope,
                 "clocks_only": clocks_only,
+                "auto_fan_boost": bool(params.get("auto_fan_boost", True)),
+                "max_temp_c": float(params.get("max_temp_c", 85.0)),
+                "thermal_pace_events": 0,
                 "workload_type": workload_type,
                 "workload_info": {
                     "engine": eng,
@@ -972,6 +1233,7 @@ class OcScanner:
             cfg["mode"] = mode
             cfg["core_scope"] = core_scope
             cfg["clocks_only"] = clocks_only
+            cfg["auto_fan_boost"] = bool(params.get("auto_fan_boost", True))
             cfg["workload_type"] = workload_type
 
             worker = self._run_gpu_scan if target == "gpu" else self._run_cpu_scan
@@ -1066,20 +1328,43 @@ class OcScanner:
         max_temp_c = max(65.0, min(92.0, float(cfg.get("max_temp_c", 85.0))))
         margin_core = max(0, min(150, int(cfg.get("safety_margin_core_mhz", 30))))
         margin_mem = max(0, min(500, int(cfg.get("safety_margin_mem_mhz", 150))))
+        auto_fan_boost = bool(cfg.get("auto_fan_boost", True))
         dry_run = bool(cfg.get("dry_run", False))
         expert = core_max > 350 or mem_max > 2000
+        hard_emergency_c = min(92.0, max(90.0, max_temp_c + 6.0))
 
         cuda_runner = CudaStressRunner()
+        fan_snap: Any = None
         self._nvml.set_scan_active(True)
 
+        def _cool_gpu_between_steps() -> None:
+            _cooldown_wait(
+                stop_event=self._stop_event,
+                cooldown_ready_cb=lambda: float(self._nvml.get_telemetry(force_wake=True).get("temp_c") or 0.0) <= (max_temp_c - 4.0),
+                max_wait_s=2.5,
+                tick_s=0.25,
+            )
+
         try:
-            self._log(f"Starting GPU Auto-OC Scan (mode={mode}, step={step_seconds}s, max_temp={max_temp_c}°C)...")
+            self._log(
+                f"Starting GPU Auto-OC Scan (mode={mode}, step={step_seconds}s, "
+                f"pace_target={max_temp_c:.0f}°C, emergency_stop={hard_emergency_c:.0f}°C, fan_boost={auto_fan_boost})..."
+            )
             gpu_init = self._nvml.get_telemetry(force_wake=True)
             if not gpu_init.get("available"):
                 raise HardwareAccessError(
                     gpu_init.get("reason") or "NVIDIA driver not active for GPU Auto-OC scan.",
                     code="nvml_unavailable",
                 )
+
+            if auto_fan_boost and not dry_run and self._fan_boost_enter is not None:
+                try:
+                    fan_snap = self._fan_boost_enter()
+                    if isinstance(fan_snap, dict) and fan_snap.get("changed"):
+                        self._log("[THERMAL] AeroBlade fans boosted to TURBO for scan headroom (will restore after scan).")
+                        self._stop_event.wait(0.8)
+                except Exception as exc:
+                    self._log(f"[THERMAL] Fan boost unavailable ({exc}); continuing with current fan profile.")
 
             dev_name = cuda_runner.initialize()
             self._log(f"CUDA PTX 8.0 engine ready on {dev_name}.")
@@ -1134,29 +1419,54 @@ class OcScanner:
                 peak_temp = 0.0
                 peak_clock = 0
                 peak_power = 0.0
+                logged_pace = False
 
-                def _sample() -> Tuple[bool, Optional[str]]:
+                def _sample() -> Tuple[str, Optional[str]]:
                     nonlocal peak_temp, peak_clock, peak_power
                     tel = self._nvml.get_telemetry(force_wake=True)
-                    t = tel.get("temp_c") or 0.0
+                    t = float(tel.get("temp_c") or 0.0)
                     clk = int(tel.get("gpu_clock_mhz") or 0) if w_mode != "vram" else int(tel.get("mem_clock_mhz") or 0)
                     pwr = float(tel.get("power_w") or 0.0)
                     peak_temp = max(peak_temp, t)
                     peak_clock = max(peak_clock, clk)
                     peak_power = max(peak_power, pwr)
-                    if t >= max_temp_c:
-                        return False, f"Thermal limit reached ({t:.1f}°C >= {max_temp_c:.1f}°C)"
                     reasons = set(tel.get("throttle_reasons") or [])
                     if "hw_thermal" in reasons or "hw_power_brake" in reasons:
-                        return False, f"Hardware safety throttle triggered ({', '.join(sorted(reasons))})"
-                    return True, None
+                        return "abort", f"Hardware safety throttle triggered ({', '.join(sorted(reasons))})"
+                    if t >= hard_emergency_c:
+                        return "abort", f"Emergency GPU temp reached ({t:.1f}°C >= {hard_emergency_c:.0f}°C)"
+                    if t >= max_temp_c:
+                        return "pace", f"GPU reached {t:.1f}°C (target {max_temp_c:.0f}°C) — duty-cycle cooling"
+                    return "ok", None
+
+                def _on_pace(reason: str, _cnt: int) -> None:
+                    nonlocal logged_pace
+                    with self._lock:
+                        self._state["phase"] = "thermal_pacing"
+                        self._state["thermal_pace_events"] = int(self._state.get("thermal_pace_events", 0)) + 1
+                    if not logged_pace:
+                        logged_pace = True
+                        self._log(f"[THERMAL PACE] {label}: {reason} — pausing briefly & continuing scan.")
+
+                def _cool_ready() -> bool:
+                    t_now = float(self._nvml.get_telemetry(force_wake=True).get("temp_c") or 0.0)
+                    if t_now <= (max_temp_c - 3.0):
+                        with self._lock:
+                            self._state["phase"] = phase
+                        return True
+                    return False
 
                 res = cuda_runner.run_workload(
                     mode=w_mode,
                     duration_s=dur,
                     stop_event=self._stop_event,
                     sample_cb=_sample,
+                    on_pace_cb=_on_pace,
+                    cooldown_ready_cb=_cool_ready,
                 )
+                with self._lock:
+                    if self._state["phase"] == "thermal_pacing":
+                        self._state["phase"] = phase
                 # Final sample in case workload was quick
                 _sample()
 
@@ -1165,7 +1475,14 @@ class OcScanner:
                     res["ok"] = False
                     res["reason"] = f"NVRM Xid kernel error detected during step (+{xid_after - xid_before})"
 
-                status_str = "aborted" if res.get("aborted") else ("passed" if res["ok"] else "failed")
+                paced = bool(res.get("thermal_paced"))
+                pace_cnt = int(res.get("pace_events", 0))
+                if res.get("aborted"):
+                    status_str = "aborted"
+                elif res["ok"]:
+                    status_str = "verified" if phase == "validating" else "passed"
+                else:
+                    status_str = "failed"
                 entry = {
                     "step": step_idx,
                     "label": label,
@@ -1178,13 +1495,16 @@ class OcScanner:
                     "power_w": round(peak_power, 1),
                     "status": status_str,
                     "reason": res.get("reason"),
+                    "thermal_paced": paced,
+                    "pace_events": pace_cnt,
                 }
                 with self._lock:
                     self._state["history"].append(entry)
 
                 if res["ok"]:
+                    p_tag = f" [THERMAL PACED x{pace_cnt}]" if paced else ""
                     self._log(
-                        f"PASS {label}: {entry['score']} {res.get('unit', '')} | {peak_clock} MHz | {peak_temp:.1f}°C | {peak_power:.1f}W"
+                        f"PASS {label}{p_tag}: {entry['score']} {res.get('unit', '')} | {peak_clock} MHz | {peak_temp:.1f}°C | {peak_power:.1f}W"
                     )
                 else:
                     self._log(f"STOP {label}: {res.get('reason')}")
@@ -1215,6 +1535,7 @@ class OcScanner:
                         "clock_mhz": best_clock,
                         "temp_c": best_temp,
                     }
+                _cool_gpu_between_steps()
 
             safe_core = max(0, best_core - margin_core) if mode in ("core", "both") and best_core > 0 else 0
             if mode == "both" and not self._stop_event.is_set():
@@ -1237,6 +1558,7 @@ class OcScanner:
                             "clock_mhz": best_clock,
                             "temp_c": best_temp,
                         }
+                    _cool_gpu_between_steps()
 
             safe_mem = max(0, best_mem - margin_mem) if mode in ("vram", "both") and best_mem > 0 else 0
 
@@ -1294,6 +1616,11 @@ class OcScanner:
                     self._nvml.reset_gpu_oc()
                 except Exception:
                     pass
+            if fan_snap is not None and self._fan_boost_exit is not None:
+                try:
+                    self._fan_boost_exit(fan_snap)
+                except Exception:
+                    pass
             self._nvml.set_scan_active(False)
             self._nvml.close()
             with self._lock:
@@ -1313,7 +1640,10 @@ class OcScanner:
         max_temp_c = max(70.0, min(98.0, float(cfg.get("max_temp_c", 90.0))))
         cpu_step_mhz = max(50, min(500, int(cfg.get("cpu_step_mhz", 200))))
         safety_steps = max(0, min(3, int(cfg.get("safety_margin_steps", 1))))
+        auto_fan_boost = bool(cfg.get("auto_fan_boost", True))
+        cpu_max_mhz_cfg = cfg.get("cpu_max_mhz")
         dry_run = bool(cfg.get("dry_run", False))
+        hard_emergency_c = min(99.0, max(96.0, max_temp_c + 10.0))
 
         orig_cpu = self._silicon.read_cpu_oc_telemetry(self._msr)
         orig_pl1 = orig_cpu.get("pl1_w") or 105.0
@@ -1321,6 +1651,19 @@ class OcScanner:
         orig_hwp = bool(orig_cpu.get("hwp_dynamic_boost", False))
         orig_p_max = int(orig_cpu.get("p_max_mhz") or 5400)
         orig_e_max = int(orig_cpu.get("e_max_mhz") or 4700)
+
+        tcc_enforced = False
+        orig_tcc_max_c: Optional[int] = None
+        fan_snap: Any = None
+        last_fail_reason: Optional[str] = None
+
+        def _cool_cpu_between_steps() -> None:
+            _cooldown_wait(
+                stop_event=self._stop_event,
+                cooldown_ready_cb=lambda: float(self._read_cpu_metrics().get("package_temp_c") or 0.0) <= (max_temp_c - 4.0),
+                max_wait_s=2.5,
+                tick_s=0.25,
+            )
 
         try:
             cpu_ids, scope_lbl = self._resolve_online_cpus(core_scope)
@@ -1332,7 +1675,8 @@ class OcScanner:
             wl_desc = "3D Physics + Int Hash + Cache Sweep" if workload_type == "mixed_3d_cache" else "Heavy FP64 FMA Vector Math"
             self._log(
                 f"Starting CPU Auto-OC Scan (mode={mode}, scope={scope_lbl}, workload={wl_desc}, "
-                f"clocks_only={clocks_only}, step={step_seconds}s, max_temp={max_temp_c}°C)..."
+                f"clocks_only={clocks_only}, step={step_seconds}s, pace_target={max_temp_c:.0f}°C, "
+                f"emergency_stop={hard_emergency_c:.0f}°C, fan_boost={auto_fan_boost})..."
             )
 
             if mode in ("undervolt", "ratio") and not dry_run:
@@ -1344,10 +1688,37 @@ class OcScanner:
                         hint=SANCTIONED_MSR_UNLOCK_HINT,
                     )
 
+            # Layer 1: Temporarily set hardware Intel DTT TCC Offset ceiling so silicon regulates cleanly at max_temp_c
+            if not dry_run and self._thermal_limits is not None:
+                try:
+                    tl_st = self._thermal_limits.get_status()
+                    if tl_st.get("cpu_tcc_available"):
+                        orig_tcc_max_c = int(tl_st.get("cpu_max_temp_c") or 105)
+                        target_tcc = max(65, min(105, int(round(max_temp_c))))
+                        self._thermal_limits.set_temp_limits(cpu_max_temp_c=target_tcc)
+                        tcc_enforced = True
+                        self._log(
+                            f"[THERMAL] Hardware Intel DTT TCC ceiling temporarily set to {target_tcc}°C "
+                            f"(will restore {orig_tcc_max_c}°C after scan)."
+                        )
+                except Exception as exc:
+                    self._log(f"[THERMAL] Intel DTT TCC ceiling unavailable ({exc}); relying on adaptive thermal pacing.")
+
+            # Layer 2: Auto-boost AeroBlade fans to Turbo for cooling headroom during scan
+            if auto_fan_boost and not dry_run and self._fan_boost_enter is not None:
+                try:
+                    fan_snap = self._fan_boost_enter()
+                    if isinstance(fan_snap, dict) and fan_snap.get("changed"):
+                        self._log("[THERMAL] AeroBlade fans boosted to TURBO for scan headroom (will restore after scan).")
+                        self._stop_event.wait(1.0)
+                except Exception as exc:
+                    self._log(f"[THERMAL] Fan boost unavailable ({exc}); continuing with current fan profile.")
+
+            pace_trigger_c = (max_temp_c + 2.0) if tcc_enforced else max_temp_c
             step_idx = 0
 
             def run_cpu_step(phase: str, label: str, metric_x: float, total_steps: int, dur: float) -> Tuple[bool, Dict[str, Any]]:
-                nonlocal step_idx
+                nonlocal step_idx, last_fail_reason
                 step_idx += 1
                 with self._lock:
                     self._state["phase"] = phase
@@ -1359,8 +1730,9 @@ class OcScanner:
                 avg_clock = 0.0
                 clock_samples: List[float] = []
                 power_samples: List[float] = []
+                logged_pace = False
 
-                def _sample() -> Tuple[bool, Optional[str]]:
+                def _sample() -> Tuple[str, Optional[str]]:
                     nonlocal peak_temp
                     m = self._read_cpu_metrics()
                     t = float(m.get("package_temp_c") or 0.0)
@@ -1371,18 +1743,42 @@ class OcScanner:
                         clock_samples.append(clk)
                     if pwr is not None:
                         power_samples.append(float(pwr))
-                    if t >= max_temp_c:
-                        return False, f"CPU package temp limit reached ({t:.1f}°C >= {max_temp_c:.1f}°C)"
-                    return True, None
+                    if t >= hard_emergency_c:
+                        return "abort", f"Emergency CPU temp reached ({t:.1f}°C >= {hard_emergency_c:.0f}°C)"
+                    if t >= pace_trigger_c:
+                        return "pace", f"CPU temp {t:.1f}°C >= {pace_trigger_c:.0f}°C — thermal pacing active"
+                    return "ok", None
+
+                def _on_pace(reason: str, _cnt: int) -> None:
+                    nonlocal logged_pace
+                    with self._lock:
+                        self._state["phase"] = "thermal_pacing"
+                        self._state["thermal_pace_events"] = int(self._state.get("thermal_pace_events", 0)) + 1
+                    if not logged_pace:
+                        logged_pace = True
+                        self._log(f"[THERMAL PACE] {label}: {reason} — pausing briefly to cool & continuing scan.")
+
+                def _cool_ready() -> bool:
+                    t_now = float(self._read_cpu_metrics().get("package_temp_c") or 0.0)
+                    if t_now <= (max_temp_c - 3.0):
+                        with self._lock:
+                            self._state["phase"] = phase
+                        return True
+                    return False
 
                 res = self._cpu_runner.run_workload(
                     threads=n_threads,
                     duration_s=dur,
                     stop_event=self._stop_event,
                     sample_cb=_sample,
+                    on_pace_cb=_on_pace,
+                    cooldown_ready_cb=_cool_ready,
                     cpu_ids=cpu_ids,
                     workload_type=workload_type,
                 )
+                with self._lock:
+                    if self._state["phase"] == "thermal_pacing":
+                        self._state["phase"] = phase
                 _sample()
 
                 mce_after = _count_dmesg_pattern("mce:")
@@ -1392,7 +1788,15 @@ class OcScanner:
 
                 avg_clock = round(sum(clock_samples) / len(clock_samples), 0) if clock_samples else 0.0
                 avg_power = round(sum(power_samples) / len(power_samples), 1) if power_samples else 0.0
-                status_str = "aborted" if res.get("aborted") else ("passed" if res["ok"] else "failed")
+                paced = bool(res.get("thermal_paced"))
+                pace_cnt = int(res.get("pace_events", 0))
+                if res.get("aborted"):
+                    status_str = "aborted"
+                elif res["ok"]:
+                    status_str = "verified" if phase == "validating" else "passed"
+                else:
+                    status_str = "failed"
+                    last_fail_reason = str(res.get("reason") or "Step validation failed")
 
                 entry = {
                     "step": step_idx,
@@ -1404,13 +1808,16 @@ class OcScanner:
                     "power_w": avg_power,
                     "status": status_str,
                     "reason": res.get("reason"),
+                    "thermal_paced": paced,
+                    "pace_events": pace_cnt,
                 }
                 with self._lock:
                     self._state["history"].append(entry)
 
                 if res["ok"]:
+                    p_tag = f" [THERMAL PACED x{pace_cnt}]" if paced else ""
                     self._log(
-                        f"PASS {label}: {entry['score']} {res.get('unit', '')} | {int(avg_clock)} MHz avg | {peak_temp:.1f}°C | {avg_power:.1f}W"
+                        f"PASS {label}{p_tag}: {entry['score']} {res.get('unit', '')} | {int(avg_clock)} MHz avg | {peak_temp:.1f}°C | {avg_power:.1f}W"
                     )
                 else:
                     self._log(f"STOP {label}: {res.get('reason')}")
@@ -1420,27 +1827,40 @@ class OcScanner:
                 # Strictly clocks-only sweep: NO FIVR voltage writes and NO RAPL power writes!
                 p_start = min(orig_p_max, 4200)
                 e_start = min(orig_e_max, 3600)
+                target_p_max = orig_p_max
+                target_e_max = orig_e_max
+                if cpu_max_mhz_cfg is not None:
+                    try:
+                        req_ceil = int(cpu_max_mhz_cfg)
+                        if req_ceil >= 2000:
+                            target_p_max = max(p_start, min(orig_p_max, req_ceil))
+                            target_e_max = max(e_start, min(orig_e_max, req_ceil))
+                    except (ValueError, TypeError):
+                        pass
+
                 if core_scope == "p_only":
-                    plan_clocks = [(m, None) for m in range(p_start, orig_p_max + 1, cpu_step_mhz)]
-                    if plan_clocks[-1][0] != orig_p_max:
-                        plan_clocks.append((orig_p_max, None))
+                    plan_clocks = [(m, None) for m in range(p_start, target_p_max + 1, cpu_step_mhz)]
+                    if not plan_clocks or plan_clocks[-1][0] != target_p_max:
+                        plan_clocks.append((target_p_max, None))
                 elif core_scope == "e_only":
-                    plan_clocks = [(None, m) for m in range(e_start, orig_e_max + 1, cpu_step_mhz)]
-                    if plan_clocks[-1][1] != orig_e_max:
-                        plan_clocks.append((None, orig_e_max))
+                    plan_clocks = [(None, m) for m in range(e_start, target_e_max + 1, cpu_step_mhz)]
+                    if not plan_clocks or plan_clocks[-1][1] != target_e_max:
+                        plan_clocks.append((None, target_e_max))
                 else:
-                    n_pts = max(3, min(8, int(max(orig_p_max - p_start, orig_e_max - e_start) // cpu_step_mhz) + 1))
+                    n_pts = max(3, min(8, int(max(target_p_max - p_start, target_e_max - e_start) // cpu_step_mhz) + 1))
                     plan_clocks = []
                     for i in range(n_pts):
                         frac = i / max(1, n_pts - 1)
-                        pm = int(round((p_start + frac * (orig_p_max - p_start)) / 100.0) * 100)
-                        em = int(round((e_start + frac * (orig_e_max - e_start)) / 100.0) * 100)
+                        pm = int(round((p_start + frac * (target_p_max - p_start)) / 100.0) * 100)
+                        em = int(round((e_start + frac * (target_e_max - e_start)) / 100.0) * 100)
                         plan_clocks.append((pm, em))
 
                 passed_list: List[Tuple[Optional[int], Optional[int], Dict[str, Any]]] = []
-                for pm, em in plan_clocks:
+                for idx_c, (pm, em) in enumerate(plan_clocks):
                     if self._stop_event.is_set():
                         break
+                    if idx_c > 0:
+                        _cool_cpu_between_steps()
                     if not dry_run:
                         self._silicon.set_cpu_policy(p_max_mhz=pm, e_max_mhz=em)
                     lbl_parts = []
@@ -1465,6 +1885,7 @@ class OcScanner:
                         }
 
                 if not self._stop_event.is_set() and passed_list:
+                    _cool_cpu_between_steps()
                     pick_idx = max(0, len(passed_list) - 1 - safety_steps)
                     safe_pm, safe_em, _ = passed_list[pick_idx]
                     if not dry_run:
@@ -1496,15 +1917,21 @@ class OcScanner:
                         self._state["phase"] = "completed"
                         self._state["progress_pct"] = 100.0
                     self._log(f"CPU Clocks-Only Scan complete (zero voltage changes): Verified {slbl}.")
+                elif not self._stop_event.is_set():
+                    with self._lock:
+                        self._state["phase"] = "failed"
+                        self._state["error"] = last_fail_reason or "No clock step passed validation."
 
             elif mode == "power_sweetspot":
                 plan = [(65.0, 120.0), (85.0, 150.0), (105.0, 175.0), (125.0, 200.0), (145.0, 210.0)]
                 best_pair: Optional[Tuple[float, float]] = None
                 best_entry: Optional[Dict[str, Any]] = None
 
-                for pl1, pl2 in plan:
+                for idx_p, (pl1, pl2) in enumerate(plan):
                     if self._stop_event.is_set():
                         break
+                    if idx_p > 0:
+                        _cool_cpu_between_steps()
                     if not dry_run:
                         self._silicon.set_cpu_oc(
                             pl1_w=pl1,
@@ -1536,6 +1963,7 @@ class OcScanner:
                             }
 
                 if not self._stop_event.is_set() and best_pair is not None and best_entry is not None:
+                    _cool_cpu_between_steps()
                     pl1_best, pl2_best = best_pair
                     if not dry_run:
                         self._silicon.set_cpu_oc(
@@ -1568,6 +1996,10 @@ class OcScanner:
                         self._state["phase"] = "completed"
                         self._state["progress_pct"] = 100.0
                     self._log(f"CPU Power Sweet-Spot verified: PL1={int(pl1_best)}W, PL2={int(pl2_best)}W, HWP Boost=ON.")
+                elif not self._stop_event.is_set():
+                    with self._lock:
+                        self._state["phase"] = "failed"
+                        self._state["error"] = last_fail_reason or "No power step passed validation."
 
             elif mode == "undervolt":
                 uv_steps = [-10.0, -20.0, -30.0, -40.0, -50.0, -60.0, -70.0, -80.0, -90.0, -100.0]
@@ -1707,6 +2139,16 @@ class OcScanner:
             self._log(f"UNEXPECTED ERROR: {exc}")
         finally:
             if not dry_run:
+                if tcc_enforced and orig_tcc_max_c is not None and self._thermal_limits is not None:
+                    try:
+                        self._thermal_limits.set_temp_limits(cpu_max_temp_c=orig_tcc_max_c)
+                    except Exception:
+                        pass
+                if fan_snap is not None and self._fan_boost_exit is not None:
+                    try:
+                        self._fan_boost_exit(fan_snap)
+                    except Exception:
+                        pass
                 if mode == "clocks_only":
                     try:
                         self._silicon.set_cpu_policy(p_max_mhz=orig_p_max, e_max_mhz=orig_e_max)

@@ -132,23 +132,23 @@
       ctx.textAlign = "right";
       ctx.fillText("TEMP", w - 6, 13);
 
-      // Thermal Guard ceiling line
+      // Thermal Pace Target ceiling line (amber — activates TCC + duty-cycle cooling, does NOT abort)
       const yGuard = p.t + ph * (1 - Math.max(0, Math.min(1, (maxTempGuard - tempMin) / (tempMax - tempMin))));
       ctx.save();
-      ctx.fillStyle = "rgba(255, 46, 84, 0.08)";
+      ctx.fillStyle = "rgba(255, 184, 0, 0.06)";
       ctx.fillRect(p.l, p.t, pw, Math.max(0, yGuard - p.t));
       ctx.setLineDash([4, 4]);
       ctx.beginPath();
       ctx.moveTo(p.l, yGuard);
       ctx.lineTo(p.l + pw, yGuard);
-      ctx.strokeStyle = "rgba(255, 46, 84, 0.55)";
-      ctx.lineWidth = 1.1;
+      ctx.strokeStyle = "rgba(255, 184, 0, 0.72)";
+      ctx.lineWidth = 1.2;
       ctx.stroke();
       ctx.setLineDash([]);
-      ctx.fillStyle = "rgba(255, 122, 146, 0.85)";
+      ctx.fillStyle = "rgba(255, 200, 74, 0.92)";
       ctx.font = '700 9px "Adwaita Mono", monospace';
       ctx.textAlign = "right";
-      ctx.fillText(`THERMAL GUARD ${maxTempGuard}°C`, p.l + pw - 6, Math.max(p.t + 11, yGuard - 4));
+      ctx.fillText(`THERMAL PACE TARGET ${maxTempGuard}°C`, p.l + pw - 6, Math.max(p.t + 11, yGuard - 4));
       ctx.restore();
 
       // Empty idle state blueprint
@@ -179,7 +179,7 @@
         ctx.fillStyle = "rgba(88, 102, 125, 0.9)";
         ctx.font = '600 9.5px "Adwaita Mono", monospace';
         ctx.fillText(
-          "● PASS (GREEN)   ✕ INSTABILITY / THERMAL STOP (RED)   ★ VERIFIED BACKOFF (GOLD)",
+          "● PASS (GREEN)   ◎ THERMAL PACED (AMBER)   ✕ INSTABILITY / EMERGENCY (RED)   ★ VERIFIED (GOLD)",
           p.l + pw / 2,
           p.t + ph * 0.52 + 18
         );
@@ -273,8 +273,8 @@
           this._drawStar(ctx, pt.x, pt.y, 5, 8.5, 4);
           ctx.fill();
           ctx.stroke();
-        } else if (st.includes("fail") || st.includes("err") || st.includes("therm") || st.includes("stop") || st.includes("abort")) {
-          // Crimson X for instability / thermal stop
+        } else if (st.includes("fail") || st.includes("err") || st.includes("stop") || st.includes("abort")) {
+          // Crimson X for instability / emergency stop
           ctx.strokeStyle = "#FF2E54";
           ctx.lineWidth = 2.4;
           ctx.shadowColor = "#FF2E54";
@@ -286,6 +286,17 @@
           ctx.lineTo(pt.x - 5.5, pt.y + 5.5);
           ctx.stroke();
         } else {
+          // Amber outer halo when step continued via adaptive thermal pacing
+          if (pt.item.thermal_paced) {
+            ctx.beginPath();
+            ctx.arc(pt.x, pt.y, 7.2, 0, Math.PI * 2);
+            ctx.strokeStyle = "#FFB800";
+            ctx.lineWidth = 1.6;
+            ctx.shadowColor = "#FFB800";
+            ctx.shadowBlur = 8;
+            ctx.stroke();
+            ctx.shadowBlur = 0;
+          }
           // Emerald dot for passed step
           ctx.beginPath();
           ctx.arc(pt.x, pt.y, 4.6, 0, Math.PI * 2);

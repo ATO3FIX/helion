@@ -29,6 +29,7 @@ for p in (str(DAEMON_DIR), str(UI_DIR)):
 
 from heliond.controller import HelionClient, HelionController  # noqa: E402
 from heliond.driver_bridge import DriverBridge, EMERGENCY_TEMP_C, FanCurveEngine  # noqa: E402
+from heliond.oc_scanner import OcScanner  # noqa: E402
 from heliond.rgb_engine import RgbEngine, thermal_color_for_temp  # noqa: E402
 from heliond.server import HelionDaemonServer  # noqa: E402
 from heliond.silicon_ctrl import BUILTIN_PROFILES, SiliconController  # noqa: E402
@@ -615,6 +616,170 @@ class TestCLIAndServers(unittest.TestCase):
                     os.environ.pop("HELION_CONFIG_DIR", None)
                 else:
                     os.environ["HELION_CONFIG_DIR"] = old_cfg
+
+    def test_oc_scanner_thermal_pacing_continues_instead_of_aborting(self) -> None:
+        import time
+
+        class _FakeNvml:
+            def set_scan_active(self, _v: bool) -> None:
+                pass
+
+            def close(self) -> None:
+                pass
+
+        class _FakeSilicon:
+            def __init__(self) -> None:
+                self._p_cores = [0, 1, 2, 3]
+                self._e_cores = [4, 5, 6, 7]
+                self.policy_calls = []
+
+            def read_cpu_oc_telemetry(self, _msr: Any) -> Dict[str, Any]:
+                return {"pl1_w": 95.0, "pl2_w": 150.0, "p_max_mhz": 5400, "e_max_mhz": 4200, "hwp_dynamic_boost": True}
+
+            def set_cpu_policy(self, **kw: Any) -> Dict[str, Any]:
+                self.policy_calls.append(kw)
+                return kw
+
+        class _FakeMsr:
+            def get_msr_status(self) -> Dict[str, Any]:
+                return {"can_write": False}
+
+        class _FakeThermalLimits:
+            def __init__(self) -> None:
+                self.cpu_max_temp_c = 105
+                self.set_calls = []
+
+            def get_status(self) -> Dict[str, Any]:
+                return {"cpu_tcc_available": True, "cpu_max_temp_c": self.cpu_max_temp_c}
+
+            def set_temp_limits(self, *, cpu_max_temp_c: int | None = None, **_kw: Any) -> Dict[str, Any]:
+                if cpu_max_temp_c is not None:
+                    self.set_calls.append(int(cpu_max_temp_c))
+                    self.cpu_max_temp_c = int(cpu_max_temp_c)
+                return self.get_status()
+
+        sil = _FakeSilicon()
+        tl = _FakeThermalLimits()
+        fan_events = []
+        poll_count = {"n": 0}
+
+        def _read_metrics() -> Dict[str, Any]:
+            poll_count["n"] += 1
+            # Oscillate between 89C (exceeds 85C target & 87C TCC band!) and 79C (cooldown ready)
+            temp = 89.0 if (poll_count["n"] % 2 == 1) else 79.0
+            return {"package_temp_c": temp, "avg_freq_mhz": 4000.0, "package_w": 72.0}
+
+        scanner = OcScanner(
+            nvml=_FakeNvml(),  # type: ignore[arg-type]
+            silicon=sil,  # type: ignore[arg-type]
+            msr=_FakeMsr(),  # type: ignore[arg-type]
+            read_cpu_metrics_cb=_read_metrics,
+            thermal_limits=tl,
+            fan_boost_enter_cb=lambda: (fan_events.append("enter"), {"changed": True, "mode": "auto"})[1],
+            fan_boost_exit_cb=lambda snap: fan_events.append(f"exit:{snap['mode']}"),
+        )
+        scanner.start_scan(
+            {
+                "target": "cpu",
+                "mode": "clocks_only",
+                "core_scope": "e_only",
+                "clocks_only": True,
+                "max_temp_c": 85,
+                "step_seconds": 1.0,
+                "cpu_step_mhz": 300,
+                "cpu_max_mhz": 4200,
+                "auto_fan_boost": True,
+                "dry_run": False,
+            }
+        )
+        deadline = time.monotonic() + 25.0
+        st = scanner.get_status()
+        while st["running"] and time.monotonic() < deadline:
+            time.sleep(0.15)
+            st = scanner.get_status()
+
+        self.assertFalse(st["running"])
+        self.assertEqual(st["phase"], "completed", msg=f"Unexpected state: {st}")
+        self.assertIsNone(st["error"])
+        self.assertIsNotNone(st["verified_result"])
+        self.assertGreaterEqual(st["thermal_pace_events"], 1)
+        self.assertTrue(any(h.get("thermal_paced") for h in st["history"]))
+        self.assertEqual(tl.set_calls[0], 85)
+        self.assertEqual(tl.cpu_max_temp_c, 105)
+        self.assertEqual(fan_events, ["enter", "exit:auto"])
+
+    def test_oc_scanner_emergency_temp_still_aborts_and_restores(self) -> None:
+        import time
+
+        class _FakeNvml:
+            def set_scan_active(self, _v: bool) -> None:
+                pass
+
+            def close(self) -> None:
+                pass
+
+        class _FakeSilicon:
+            def __init__(self) -> None:
+                self._p_cores = [0, 1]
+                self._e_cores = [2, 3]
+
+            def read_cpu_oc_telemetry(self, _msr: Any) -> Dict[str, Any]:
+                return {"pl1_w": 95.0, "pl2_w": 150.0, "p_max_mhz": 5400, "e_max_mhz": 4200, "hwp_dynamic_boost": True}
+
+            def set_cpu_policy(self, **kw: Any) -> Dict[str, Any]:
+                return kw
+
+        class _FakeMsr:
+            def get_msr_status(self) -> Dict[str, Any]:
+                return {"can_write": False}
+
+        class _FakeThermalLimits:
+            def __init__(self) -> None:
+                self.cpu_max_temp_c = 102
+
+            def get_status(self) -> Dict[str, Any]:
+                return {"cpu_tcc_available": True, "cpu_max_temp_c": self.cpu_max_temp_c}
+
+            def set_temp_limits(self, *, cpu_max_temp_c: int | None = None, **_kw: Any) -> Dict[str, Any]:
+                if cpu_max_temp_c is not None:
+                    self.cpu_max_temp_c = int(cpu_max_temp_c)
+                return self.get_status()
+
+        tl = _FakeThermalLimits()
+        fan_events = []
+        scanner = OcScanner(
+            nvml=_FakeNvml(),  # type: ignore[arg-type]
+            silicon=_FakeSilicon(),  # type: ignore[arg-type]
+            msr=_FakeMsr(),  # type: ignore[arg-type]
+            read_cpu_metrics_cb=lambda: {"package_temp_c": 100.0, "avg_freq_mhz": 4000.0, "package_w": 95.0},
+            thermal_limits=tl,
+            fan_boost_enter_cb=lambda: (fan_events.append("enter"), {"changed": True, "mode": "auto"})[1],
+            fan_boost_exit_cb=lambda snap: fan_events.append(f"exit:{snap['mode']}"),
+        )
+        scanner.start_scan(
+            {
+                "target": "cpu",
+                "mode": "clocks_only",
+                "core_scope": "e_only",
+                "clocks_only": True,
+                "max_temp_c": 85,
+                "step_seconds": 1.0,
+                "cpu_step_mhz": 300,
+                "cpu_max_mhz": 4200,
+                "dry_run": False,
+            }
+        )
+        deadline = time.monotonic() + 15.0
+        st = scanner.get_status()
+        while st["running"] and time.monotonic() < deadline:
+            time.sleep(0.15)
+            st = scanner.get_status()
+
+        self.assertFalse(st["running"])
+        self.assertEqual(st["phase"], "failed")
+        self.assertIn("Emergency", st["error"] or "")
+        self.assertEqual(tl.cpu_max_temp_c, 102)
+        self.assertEqual(fan_events, ["enter", "exit:auto"])
 
 
 if __name__ == "__main__":

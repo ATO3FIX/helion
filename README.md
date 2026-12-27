@@ -1,4 +1,4 @@
-# HELION v3.1
+# HELION v3.2.1
 
 **Universal Linux Hardware Command Suite & Custom Kernel Driver for Acer Predator & Nitro Gaming Laptops**
 
@@ -63,7 +63,23 @@
 
 ---
 
-## Quick Start
+## Download & Install (Recommended — No Source Code Needed)
+
+Grab the ready-to-install file for your Linux distro directly from **[GitHub Releases (Latest)](https://github.com/ATO3FIX/helion/releases/latest)**:
+
+| Your Linux Distro | File to Download | How to Install |
+| :--- | :--- | :--- |
+| **Fedora / Nobara / RHEL / Rocky / AlmaLinux** | `helion-3.2.1-1.fedora.noarch.rpm` | Double-click in Software, or run: `sudo dnf install ./helion-3.2.1-1.fedora.noarch.rpm` |
+| **Ubuntu / Debian / Pop!_OS / Linux Mint** | `helion_3.2.1-1_all.deb` | Double-click, or run: `sudo apt install ./helion_3.2.1-1_all.deb` |
+| **Arch Linux / CachyOS / EndeavourOS / Manjaro** | `helion-3.2.1-1-any.pkg.tar.zst` | Run: `sudo pacman -U ./helion-3.2.1-1-any.pkg.tar.zst` |
+| **openSUSE Tumbleweed / Leap** | `helion-3.2.1-1.opensuse.noarch.rpm` | Run: `sudo zypper install ./helion-3.2.1-1.opensuse.noarch.rpm` |
+| **Any Linux Distro (Universal One-File)** | `helion-3.2.1-linux-installer.run` | Run: `chmod +x helion-3.2.1-linux-installer.run && ./helion-3.2.1-linux-installer.run` |
+
+After installing, launch **HELION** from your application menu or run `helion`. Verify integrity anytime with `sha256sum -c SHA256SUMS.txt`.
+
+> **Tip:** To enable the optional GNOME top-bar tray icon next to Wi-Fi/Sound/Battery, install `gnome-shell-extension-appindicator`, log out and back in once, and click **ENABLE TRAY** inside `Settings`.
+
+### Install from Source (Developers)
 
 ```bash
 git clone https://github.com/ATO3FIX/helion.git
@@ -72,12 +88,8 @@ cd helion
 # 1. Universal multi-distro install (auto-detects Fedora, Arch, Ubuntu/Debian, openSUSE)
 sudo ./helion install-driver
 
-# 2. Optional: GNOME top-bar tray icon support
-#    Fedora: sudo dnf install -y gnome-shell-extension-appindicator
-#    Arch:   sudo pacman -S gnome-shell-extension-appindicator
-#    Ubuntu: sudo apt install -y gnome-shell-extension-appindicator
-#    (Log out & back in once, then run:)
-gnome-extensions enable appindicatorsupport@rgcjonas.gmail.com
+# 2. Optional: build all native distro packages locally into dist/
+bash packaging/build-packages.sh
 
 # 3. Verify hardware & driver stack
 helion doctor
@@ -117,7 +129,7 @@ Reboot, press any key on the blue **Perform MOK management** screen, choose **En
 ## Documentation
 - [ARCHITECTURE.md](ARCHITECTURE.md) — 4-layer architecture, IPC & security boundaries
 - [CONTRACT.md](CONTRACT.md) — Kernel sysfs, `hwmon`, and daemon ↔ UI JSON schema
-- [CHANGELOG.md](CHANGELOG.md) — Release history (`v1.0.0` → `v3.1.0`)
+- [CHANGELOG.md](CHANGELOG.md) — Release history (`v1.0.0` → `v3.2.1`)
 - [CONTRIBUTING.md](CONTRIBUTING.md) — Reporting bugs, hardware diagnostics & sole-developer policy
 - [SECURITY.md](SECURITY.md) — Threat model & responsible vulnerability disclosure
 

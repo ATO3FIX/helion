@@ -2,6 +2,17 @@
 
 All notable changes to **HELION** are documented in this file.
 
+## [3.2.1] — Multi-Distro Native Installers & Thermal-Paced Auto-OC
+### Added
+- **Downloadable Installers on GitHub Releases**: added ready-to-install packages for every major Linux family (`helion-3.2.1-1.fedora.noarch.rpm` for Fedora/Nobara/RHEL, `helion-3.2.1-1.opensuse.noarch.rpm` for openSUSE, `helion_3.2.1-1_all.deb` for Ubuntu/Debian/Pop!_OS/Linux Mint, `helion-3.2.1-1-any.pkg.tar.zst` for Arch/CachyOS/EndeavourOS/Manjaro, universal self-extracting `helion-3.2.1-linux-installer.run`, and `SHA256SUMS.txt`).
+- **Automated Package Builder (`packaging/build-packages.sh`) & Release Workflow (`.github/workflows/release.yml`)**: builds and validates all 5 distro packages automatically on every tagged release.
+- **Window Maximize/Restore & Spring Morph Transitions**: added `[Restore] [Maximize] [Close]` headerbar controls with fluid MacBook-style spring transitions and widescreen layout safeguards.
+- **Auto-OC Scanner Upgrades**: added CPU core cluster scope (`BOTH P + E`, `P-CORES ONLY`, `E-CORES ONLY`), **Strictly Clocks Only (No Voltage)** mode, live Stress Workload breakdown card, **3D Physics + Int Hash + Cache Sweep** workload, and **Auto-Boost Fans During Scan**.
+
+### Fixed
+- **CPU/GPU Auto-Scan Thermal Abort at Target Temp (e.g. `85°C` on E-Cores)**: implemented 4-layer adaptive thermal pacing — temporary hardware Intel DTT TCC Offset ceiling, automatic AeroBlade Turbo fan boost (restoring the true live pre-scan hardware fan mode), sliced `0.65s`/`0.35s` self-verifying compute bursts with adaptive duty-cycle cooldown pauses, and emergency-only hard aborts (`>= 96–99°C` CPU / `>= 90–92°C` GPU).
+- **Auto-OC Backoff Tooltip & Ceiling Inputs**: preserved the `?` tooltip when switching backoff units and defaulted CPU `MAX CEIL` to `4700 MHz` when `E-CORES ONLY` is selected.
+
 ## [3.2.0] — Saved OC Profiles, Tray Controls, About & Bug Reporter
 ### Added
 - **Saved Overclock Profiles Tab (`OC → SAVED PROFILES`)**: name, save, load, and delete complete OC snapshots (CPU PL1/PL2/PL4/Tau, Turbo Boost, per-core targets, CPU/GPU max temp limits, GPU offsets/TGP/V/F curve, and iGPU clocks) with a **"Run on Startup"** checkbox that auto-applies your chosen profile when `heliond` starts.

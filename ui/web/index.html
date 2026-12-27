@@ -603,8 +603,9 @@
                 <span class="accent-pip"></span>
                 <span data-i18n="oc.title">OVERCLOCKING STUDIO</span>
               </div>
-              <div class="pill-group oc-mode-switch five" id="oc-mode-tabs" role="tablist">
+              <div class="pill-group oc-mode-switch six" id="oc-mode-tabs" role="tablist">
                 <button class="seg-btn active" data-octab="basic" role="tab" data-i18n="oc.basic">BASIC</button>
+                <button class="seg-btn" data-octab="playbooks" role="tab">PLAYBOOKS</button>
                 <button class="seg-btn" data-octab="expert" role="tab" data-i18n="oc.expert">EXPERT</button>
                 <button class="seg-btn" data-octab="autoscan" role="tab" data-i18n="oc.autoscan">AUTO-SCAN</button>
                 <button class="seg-btn" data-octab="bench" role="tab">STRESS &amp; BENCH</button>
@@ -637,7 +638,10 @@
                   <span class="accent-pip"></span>
                   <span>1-CLICK OVERCLOCK PRESETS</span>
                 </div>
-                <span class="panel-meta mono" id="oc-active-preset-meta">ACTIVE // STOCK</span>
+                <div class="oc-presets-head-right">
+                  <span class="panel-meta mono" id="oc-active-preset-meta">ACTIVE // STOCK</span>
+                  <button type="button" class="action-btn cyan-btn mini-btn" id="btn-oc-open-playbooks">CPU / GPU PLAYBOOKS →</button>
+                </div>
               </div>
               <div class="oc-preset-grid" id="oc-preset-grid">
                 <button class="oc-preset-card active" data-ocpreset="stock">
@@ -1737,6 +1741,57 @@
                 <div class="oc-empty-state mono">No saved OC profiles yet. Configure your settings in BASIC / EXPERT, name them above, and click SAVE CURRENT SETTINGS.</div>
               </div>
             </article>
+          </div>
+
+          <!-- ==================== PLAYBOOKS TAB ==================== -->
+          <div class="oc-tab-pane" id="oc-pane-playbooks">
+            <div class="playbook-selector-bar">
+              <div class="pb-sel-group">
+                <span class="policy-label">CPU PLAYBOOK PROFILE</span>
+                <select id="oc-pb-cpu-select" class="aero-select">
+                  <option value="intel_275hx">Intel Core Ultra 9 275HX (Arrow Lake-HX · 8P+16E)</option>
+                  <option value="intel_14900hx">Intel Core i9-14900HX / i7-14700HX (Raptor Lake-HX)</option>
+                  <option value="amd_7945hx">AMD Ryzen 9 7945HX / 9955HX (Dragon / Fire Range)</option>
+                  <option value="amd_hx370">AMD Ryzen AI 9 HX 370 / 8945HS (Strix / Hawk Point)</option>
+                </select>
+              </div>
+              <div class="pb-sel-group">
+                <span class="policy-label">GPU PLAYBOOK PROFILE</span>
+                <select id="oc-pb-gpu-select" class="aero-select">
+                  <option value="nv_rtx50">NVIDIA RTX 5070 Ti / 5080 / 5090 Mobile (Blackwell GDDR7)</option>
+                  <option value="nv_rtx40_hi">NVIDIA RTX 4080 / 4090 Mobile (Ada 150–175W)</option>
+                  <option value="nv_rtx40_mid">NVIDIA RTX 4060 / 4070 Mobile (Ada 105–140W)</option>
+                  <option value="amd_rx7000">AMD Radeon RX 7700S / 7900M (RDNA 3 SmartShift)</option>
+                </select>
+              </div>
+              <span class="gate-badge ok mono" id="oc-pb-autodetect-badge">AUTO-DETECTED HARDWARE</span>
+            </div>
+
+            <div class="playbook-split-grid">
+              <article class="panel playbook-col">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip"></span>
+                    <span id="oc-pb-cpu-title">INTEL CORE ULTRA 9 275HX — TUNING PLAYBOOK</span>
+                  </div>
+                  <span class="panel-meta mono" id="oc-pb-cpu-meta">ARROW LAKE-HX · 8P+16E</span>
+                </div>
+                <div class="playbook-notes" id="oc-pb-cpu-notes"></div>
+                <div class="recipe-stack" id="oc-pb-cpu-recipes"></div>
+              </article>
+
+              <article class="panel playbook-col">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip cyan"></span>
+                    <span id="oc-pb-gpu-title">NVIDIA RTX 5070 Ti / 5080 / 5090 MOBILE — PLAYBOOK</span>
+                  </div>
+                  <span class="panel-meta mono" id="oc-pb-gpu-meta">BLACKWELL · GDDR7 · 140–175W</span>
+                </div>
+                <div class="playbook-notes" id="oc-pb-gpu-notes"></div>
+                <div class="recipe-stack" id="oc-pb-gpu-recipes"></div>
+              </article>
+            </div>
           </div>
         </section>
 

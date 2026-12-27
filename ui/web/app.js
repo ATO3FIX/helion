@@ -825,18 +825,21 @@
   }
 
   function switchOcTab(tab) {
-    const valid = ["basic", "expert", "autoscan", "bench", "saved"];
+    const valid = ["basic", "playbooks", "expert", "autoscan", "bench", "saved"];
     const next = valid.includes(tab) ? tab : "basic";
     state.ocTab = next;
     document.querySelectorAll("#oc-mode-tabs .seg-btn").forEach((b) => {
       b.classList.toggle("active", b.getAttribute("data-octab") === next);
     });
     document.getElementById("oc-pane-basic")?.classList.toggle("active", next === "basic");
+    document.getElementById("oc-pane-playbooks")?.classList.toggle("active", next === "playbooks");
     document.getElementById("oc-pane-expert")?.classList.toggle("active", next === "expert");
     document.getElementById("oc-pane-autoscan")?.classList.toggle("active", next === "autoscan");
     document.getElementById("oc-pane-bench")?.classList.toggle("active", next === "bench");
     document.getElementById("oc-pane-saved")?.classList.toggle("active", next === "saved");
-    if (next === "autoscan") {
+    if (next === "playbooks") {
+      renderHardwarePlaybooks();
+    } else if (next === "autoscan") {
       requestAnimationFrame(() => {
         if (ocScanChart) ocScanChart.resize();
       });
@@ -2310,22 +2313,23 @@
     state.pbCpuKey = ck;
     state.pbGpuKey = gk;
     state.pbAutoDetected = true;
-    const cSel = document.getElementById("pb-cpu-select");
-    const gSel = document.getElementById("pb-gpu-select");
-    if (cSel) cSel.value = ck;
-    if (gSel) gSel.value = gk;
+    for (const id of ["pb-cpu-select", "oc-pb-cpu-select"]) {
+      const el = document.getElementById(id);
+      if (el) el.value = ck;
+    }
+    for (const id of ["pb-gpu-select", "oc-pb-gpu-select"]) {
+      const el = document.getElementById(id);
+      if (el) el.value = gk;
+    }
     renderHardwarePlaybooks();
   }
 
-  function renderHardwarePlaybooks() {
-    const cpuPb = CPU_PLAYBOOKS[state.pbCpuKey] || CPU_PLAYBOOKS.intel_275hx;
-    const gpuPb = GPU_PLAYBOOKS[state.pbGpuKey] || GPU_PLAYBOOKS.nv_rtx50;
-
-    setText("pb-cpu-title", cpuPb.title);
-    setText("pb-cpu-meta", cpuPb.meta);
-    const cn = document.getElementById("pb-cpu-notes");
+  function renderPlaybookSet(prefix, cpuPb, gpuPb) {
+    setText(`${prefix}cpu-title`, cpuPb.title);
+    setText(`${prefix}cpu-meta`, cpuPb.meta);
+    const cn = document.getElementById(`${prefix}cpu-notes`);
     if (cn) cn.innerHTML = cpuPb.notes.map((p) => `<p>${p}</p>`).join("");
-    const cr = document.getElementById("pb-cpu-recipes");
+    const cr = document.getElementById(`${prefix}cpu-recipes`);
     if (cr) {
       cr.innerHTML = cpuPb.recipes
         .map(
@@ -2353,11 +2357,11 @@
       });
     }
 
-    setText("pb-gpu-title", gpuPb.title);
-    setText("pb-gpu-meta", gpuPb.meta);
-    const gn = document.getElementById("pb-gpu-notes");
+    setText(`${prefix}gpu-title`, gpuPb.title);
+    setText(`${prefix}gpu-meta`, gpuPb.meta);
+    const gn = document.getElementById(`${prefix}gpu-notes`);
     if (gn) gn.innerHTML = gpuPb.notes.map((p) => `<p>${p}</p>`).join("");
-    const gr = document.getElementById("pb-gpu-recipes");
+    const gr = document.getElementById(`${prefix}gpu-recipes`);
     if (gr) {
       gr.innerHTML = gpuPb.recipes
         .map(
@@ -2384,6 +2388,21 @@
         });
       });
     }
+  }
+
+  function renderHardwarePlaybooks() {
+    const cpuPb = CPU_PLAYBOOKS[state.pbCpuKey] || CPU_PLAYBOOKS.intel_275hx;
+    const gpuPb = GPU_PLAYBOOKS[state.pbGpuKey] || GPU_PLAYBOOKS.nv_rtx50;
+    for (const id of ["pb-cpu-select", "oc-pb-cpu-select"]) {
+      const el = document.getElementById(id);
+      if (el && el.value !== state.pbCpuKey) el.value = state.pbCpuKey;
+    }
+    for (const id of ["pb-gpu-select", "oc-pb-gpu-select"]) {
+      const el = document.getElementById(id);
+      if (el && el.value !== state.pbGpuKey) el.value = state.pbGpuKey;
+    }
+    renderPlaybookSet("pb-", cpuPb, gpuPb);
+    renderPlaybookSet("oc-pb-", cpuPb, gpuPb);
   }
 
   function renderBenchStress(bs) {
@@ -4204,15 +4223,22 @@
       });
     });
 
-    // Multi-Hardware Playbook selectors
-    document.getElementById("pb-cpu-select")?.addEventListener("change", (ev) => {
-      state.pbCpuKey = ev.target.value;
-      renderHardwarePlaybooks();
-    });
-    document.getElementById("pb-gpu-select")?.addEventListener("change", (ev) => {
-      state.pbGpuKey = ev.target.value;
-      renderHardwarePlaybooks();
-    });
+    // Quick jump from OC -> BASIC to OC -> PLAYBOOKS
+    onClick("btn-oc-open-playbooks", () => switchOcTab("playbooks"));
+
+    // Multi-Hardware Playbook selectors (Manual + OC Playbooks synced 2-way)
+    for (const id of ["pb-cpu-select", "oc-pb-cpu-select"]) {
+      document.getElementById(id)?.addEventListener("change", (ev) => {
+        state.pbCpuKey = ev.target.value;
+        renderHardwarePlaybooks();
+      });
+    }
+    for (const id of ["pb-gpu-select", "oc-pb-gpu-select"]) {
+      document.getElementById(id)?.addEventListener("change", (ev) => {
+        state.pbGpuKey = ev.target.value;
+        renderHardwarePlaybooks();
+      });
+    }
 
     // OC -> EXPERT: iGPU Clock OC & Uncore Cache/Ring OC
     bindSliderLive("oc-igpu-min", "val-oc-igpu-min", " MHz", () => (state.slidersDirty.igpuOc = true));

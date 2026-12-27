@@ -701,6 +701,12 @@ html, body {
 }
 .pill-group.four { grid-template-columns: repeat(4, 1fr); }
 .pill-group.five { grid-template-columns: repeat(5, 1fr); }
+.pill-group.six {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+}
 .pill-group.small { display: inline-flex; width: auto; }
 
 .seg-btn {
@@ -1613,6 +1619,7 @@ input[type="number"].aero-input::-webkit-outer-spin-button {
 ============================================================================ */
 .oc-header-strip {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
@@ -1672,6 +1679,21 @@ input[type="number"].aero-input::-webkit-outer-spin-button {
 .oc-mode-switch {
   display: inline-grid;
   grid-template-columns: 82px 82px 104px;
+}
+.oc-mode-switch.six {
+  display: inline-flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 3px;
+}
+.oc-mode-switch.six .seg-btn {
+  white-space: nowrap;
+  padding: 6px 9px;
+}
+.oc-presets-head-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
 }
 
 .oc-readiness-pills {

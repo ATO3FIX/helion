@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Version=1.0
+Name=HELION
+GenericName=Predator Hardware Control Suite
+Comment=Thermal, Fan Curve, Silicon RAPL, Power & RGB Control for Acer Predator Helios Neo 16 AI (PHN16-73)
+Exec=/usr/local/bin/helion
+Icon=helion
+Terminal=false
+Categories=Settings;HardwareSettings;
+Keywords=Acer;Predator;Helios;PHN16-73;Fan;Thermal;RGB;RAPL;Overclock;Hardware;
+StartupNotify=true
+StartupWMClass=org.helion.CommandSuite
+SingleMainWindow=true

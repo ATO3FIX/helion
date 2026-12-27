@@ -1,0 +1,51 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC
+ "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<policyconfig>
+  <vendor>HELION Hardware Control Suite</vendor>
+  <vendor_url>https://github.com/helion-linux/helion</vendor_url>
+  <icon_name>helion</icon_name>
+
+  <action id="org.helion.daemon.control">
+    <description>Control HELION thermal profiles, fans, battery limiter, and RGB lighting</description>
+    <message>Authentication is required to adjust Acer Predator hardware settings.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+
+  <action id="org.helion.daemon.silicon">
+    <description>Adjust Intel Core Ultra 9 275HX CPU frequency, core parking, RAPL power limits, and GPU PM</description>
+    <message>Authentication is required to modify CPU/GPU power and silicon policies.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+
+  <action id="org.helion.daemon.raw-wmi">
+    <description>Execute raw Acer WMI ACPI method queries in Hardware Lab</description>
+    <message>Administrator authentication is required to send raw WMI commands to firmware.</message>
+    <defaults>
+      <allow_any>no</allow_any>
+      <allow_inactive>no</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+  </action>
+
+  <action id="org.helion.daemon.pkexec">
+    <description>Run HELION privileged hardware CLI helper</description>
+    <message>Authentication is required to run helionctl with hardware privileges.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.exec.path">/usr/local/bin/helionctl</annotate>
+    <annotate key="org.freedesktop.policykit.exec.allow_gui">true</annotate>
+  </action>
+</policyconfig>

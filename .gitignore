@@ -1,0 +1,52 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+
+# Linux kernel module build artifacts
+driver/*.ko
+driver/*.ko.xz
+driver/*.ko.zst
+driver/*.o
+driver/*.mod
+driver/*.mod.c
+driver/*.mod.o
+driver/*.symvers
+driver/*.order
+driver/.*.cmd
+driver/.tmp_versions/
+driver/modules.order
+driver/Module.symvers
+driver/built-in.a
+
+# MOK signing keys / secrets (NEVER commit private keys)
+*.key
+*.pem
+*.der
+*.crt
+*.hash
+
+# Build, temp & logs
+dist/
+build/
+*.log
+*.tmp
+.DS_Store
+Thumbs.db
+
+# IDE / editors
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Local runtime state
+state.json
+profiles.json
+*.sock

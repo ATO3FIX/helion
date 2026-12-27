@@ -1,0 +1,2464 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>HELION // PHN16-73 Hardware Command Suite</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body data-profile="balanced" data-theme="obsidian-solar" data-skin="aerospace">
+  <div class="ambient-glow" aria-hidden="true"></div>
+  <div class="reticle-backdrop" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- LEFT INSTRUMENT RAIL -->
+    <aside class="instrument-rail" aria-label="Primary Instrument Navigation">
+      <div class="rail-brand" title="HELION Command Suite — PHN16-73">
+        <svg class="brand-crest" viewBox="0 0 44 44" width="38" height="38" aria-hidden="true">
+          <defs>
+            <linearGradient id="crestGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#FF5A1F" />
+              <stop offset="60%" stop-color="#FFB800" />
+              <stop offset="100%" stop-color="#00E5FF" />
+            </linearGradient>
+          </defs>
+          <polygon points="22,2 40,12 40,32 22,42 4,32 4,12" fill="rgba(255,90,31,0.08)" stroke="url(#crestGrad)" stroke-width="1.6" />
+          <circle cx="22" cy="22" r="10.5" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="1" stroke-dasharray="3 2.5" />
+          <path d="M15 14 L15 30 M29 14 L29 30 M15 22 L29 22" stroke="#FFB800" stroke-width="2.2" stroke-linecap="square" />
+          <circle cx="22" cy="22" r="2.2" fill="#00E5FF" />
+        </svg>
+        <span class="rail-version">v1.0</span>
+      </div>
+
+      <nav class="rail-nav">
+        <button class="rail-btn active" data-view="cockpit" title="Command Deck">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="12" cy="12" r="8.5" />
+            <path d="M12 12 L16.8 7.6" stroke-linecap="round" />
+            <circle cx="12" cy="12" r="2" fill="currentColor" stroke="none" />
+            <path d="M5.5 16.5 A8.5 8.5 0 0 1 5.5 7.5" opacity="0.45" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.deck">DECK</span>
+        </button>
+
+        <button class="rail-btn" data-view="silicon" title="Silicon &amp; Power Lab">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7">
+            <rect x="6" y="6" width="12" height="12" rx="1.5" />
+            <rect x="9.5" y="9.5" width="5" height="5" fill="currentColor" opacity="0.3" />
+            <path d="M9 2v4M15 2v4M9 18v4M15 18v4M2 9h4M2 15h4M18 9h4M18 15h4" stroke-linecap="round" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.silicon">SILICON</span>
+        </button>
+
+        <button class="rail-btn" data-view="overclock" title="Overclocking Studio (275HX + RTX 5070 Ti)">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M4.5 16.5 A8.5 8.5 0 1 1 19.5 16.5" stroke-linecap="round" opacity="0.45" />
+            <polygon points="13,4.5 7.5,13 11.8,13 10.6,19.5 16.5,10.8 12.2,10.8" fill="currentColor" stroke="none" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.oc">OC</span>
+        </button>
+
+        <button class="rail-btn" data-view="thermal" title="Thermal &amp; Fan Studio">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="12" cy="12" r="9" opacity="0.35" />
+            <path d="M12 12 C12 7.2 15.8 5.2 17.4 7.8 C18.8 10 15.4 12 12 12 Z" fill="currentColor" opacity="0.85" />
+            <path d="M12 12 C16.2 14.4 16 18.6 13.1 18.7 C10.4 18.8 10.6 15.2 12 12 Z" fill="currentColor" opacity="0.85" />
+            <path d="M12 12 C7.8 14.4 4.8 11.4 6.2 8.7 C7.5 6.2 10.5 8.8 12 12 Z" fill="currentColor" opacity="0.85" />
+            <circle cx="12" cy="12" r="2" fill="#07090C" stroke="currentColor" stroke-width="1.4" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.thermal">THERMAL</span>
+        </button>
+
+        <button class="rail-btn" data-view="chroma" title="Chroma RGB Studio">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7">
+            <rect x="2.5" y="6" width="19" height="12" rx="2" />
+            <path d="M6 10h2M10 10h2M14 10h2M18 10h0.5M6 14h8M16 14h2" stroke-linecap="round" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.chroma">CHROMA</span>
+        </button>
+
+        <button class="rail-btn" data-view="system" title="All-in-One System Hub (Game Boost, Audio, Display, SMART, Processes)">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7">
+            <rect x="3" y="3" width="8" height="8" rx="1.5" />
+            <rect x="13" y="3" width="8" height="8" rx="1.5" />
+            <rect x="3" y="13" width="8" height="8" rx="1.5" />
+            <path d="M13 17h8M17 13v8" stroke-linecap="round" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.system">SYSTEM</span>
+        </button>
+
+        <button class="rail-btn" data-view="drivers" title="Driver &amp; Kernel Stack Manager">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7">
+            <rect x="3" y="4" width="18" height="6.5" rx="1.5" />
+            <rect x="3" y="13.5" width="18" height="6.5" rx="1.5" />
+            <circle cx="7" cy="7.25" r="1" fill="currentColor" />
+            <circle cx="7" cy="16.75" r="1" fill="currentColor" />
+            <path d="M11 7.25h6M11 16.75h6" stroke-linecap="round" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.drivers">DRIVERS</span>
+        </button>
+
+        <button class="rail-btn" data-view="forge" title="Hardware Forge &amp; WMI Lab">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M4 6l5 6-5 6" stroke-linecap="round" stroke-linejoin="round" />
+            <path d="M12 18h8" stroke-linecap="round" />
+            <path d="M12 11h6" stroke-linecap="round" opacity="0.55" />
+            <path d="M14 6h6" stroke-linecap="round" opacity="0.35" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.forge">FORGE</span>
+        </button>
+
+        <button class="rail-btn" data-view="manual" title="Operator Manual &amp; 275HX / RTX 5070 Ti Playbook">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7">
+            <path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v17H6.5A2.5 2.5 0 0 0 4 22V5.5z" />
+            <path d="M8 7h8M8 11h8M8 15h5" stroke-linecap="round" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.manual">MANUAL</span>
+        </button>
+
+        <button class="rail-btn" data-view="settings" title="HELION Skins, Themes, Languages &amp; Tray">
+          <span class="rail-notch"></span>
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.7">
+            <circle cx="12" cy="12" r="3" />
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+          </svg>
+          <span class="rail-label" data-i18n="nav.settings">SETTINGS</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer" id="rail-beacon" title="Kernel Driver &amp; Telemetry Link Status">
+        <span class="beacon-dot" id="rail-beacon-dot"></span>
+        <span class="beacon-text" id="rail-beacon-label">LINK</span>
+      </div>
+    </aside>
+
+    <!-- MAIN COLUMN -->
+    <div class="main-column">
+      <!-- TOP TELEMETRY BAR -->
+      <header class="top-telemetry-bar">
+        <div class="top-identity">
+          <span class="brand-wordmark">HELION</span>
+          <span class="brand-sep">//</span>
+          <span class="hw-tag" id="top-hw-tag">PHN16-73 · MACAN_ARX</span>
+        </div>
+
+        <div class="top-pills">
+          <div class="tele-pill" title="CPU Package Temperature &amp; Power">
+            <span class="pill-k">CPU</span>
+            <span class="pill-v mono" id="top-cpu-temp">--.-°C</span>
+            <span class="pill-sub mono" id="top-cpu-w">--W</span>
+          </div>
+          <div class="tele-pill" id="top-gpu-pill" title="NVIDIA RTX 5070 Ti Mobile">
+            <span class="pill-k">GPU</span>
+            <span class="pill-v mono" id="top-gpu-temp">STBY</span>
+            <span class="pill-sub mono" id="top-gpu-w">--</span>
+          </div>
+          <div class="tele-pill" title="Platform System Power (PSys)">
+            <span class="pill-k">PSYS</span>
+            <span class="pill-v mono" id="top-psys-w">--W</span>
+          </div>
+          <div class="tele-pill" title="Battery &amp; AC Adapter Status">
+            <span class="pill-k">BAT</span>
+            <span class="pill-v mono" id="top-bat-pct">--%</span>
+            <span class="pill-sub mono" id="top-bat-ac">AC</span>
+          </div>
+        </div>
+
+        <div class="top-quick-profiles" id="top-profile-bar" role="group" aria-label="Quick Thermal Profile">
+          <button class="qprof-btn" data-profile="quiet" data-i18n="prof.quiet">STEALTH</button>
+          <button class="qprof-btn active" data-profile="balanced" data-i18n="prof.balanced">BALANCED</button>
+          <button class="qprof-btn" data-profile="performance" data-i18n="prof.performance">PERF</button>
+          <button class="qprof-btn" data-profile="turbo" data-i18n="prof.turbo">TURBO</button>
+          <button class="qprof-btn" data-profile="custom" data-i18n="prof.custom">CUSTOM</button>
+        </div>
+
+        <div class="top-status-badges">
+          <button class="manual-top-btn" id="btn-top-manual" data-view-jump="manual" title="Open HELION Built-In Manual &amp; How-To Guide">? MANUAL</button>
+          <span class="status-badge" id="top-driver-badge" title="Active Hardware Driver Backend">BACKEND</span>
+          <span class="status-badge priv" id="top-priv-badge" title="Privilege Mode">USER</span>
+        </div>
+      </header>
+
+      <!-- MAIN DECK VIEWPORT -->
+      <main class="deck-viewport">
+
+        <!-- ==================================================================
+             VIEW 1: COCKPIT (COMMAND DECK)
+        ================================================================== -->
+        <section class="deck-view active" id="view-cockpit">
+          <div class="cockpit-top-grid">
+            <!-- Hero Kinetic Mode Dial -->
+            <article class="panel panel-dial">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span>KINETIC MODE DIAL</span>
+                </div>
+                <span class="panel-meta mono" id="dial-profile-code">MODE // 02</span>
+              </div>
+              <div class="dial-stage">
+                <div class="dial-svg-wrap" id="kinetic-dial-wrap">
+                  <!-- Interactive SVG built/managed by app.js -->
+                </div>
+                <div class="dial-detent-strip" id="dial-detent-strip">
+                  <button class="detent-chip" data-profile="quiet">STEALTH</button>
+                  <button class="detent-chip active" data-profile="balanced">BALANCED</button>
+                  <button class="detent-chip" data-profile="performance">PERF</button>
+                  <button class="detent-chip" data-profile="turbo">TURBO</button>
+                  <button class="detent-chip" data-profile="custom">CUSTOM</button>
+                </div>
+                <p class="dial-caption" id="dial-caption">
+                  Adaptive Arrow Lake-HX boost envelope · Balanced acoustics
+                </p>
+              </div>
+            </article>
+
+            <!-- 60fps Thermal & Power Oscilloscope -->
+            <article class="panel panel-scope">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>THERMAL &amp; POWER OSCILLOSCOPE</span>
+                </div>
+                <div class="scope-legend" id="scope-legend">
+                  <button class="legend-chip active" data-ch="cpuTemp" style="--ch-color:#FF6B1A">
+                    <i class="dot"></i>CPU <span class="mono" id="scope-val-cpu">--°C</span>
+                  </button>
+                  <button class="legend-chip active" data-ch="gpuTemp" style="--ch-color:#FF2E63">
+                    <i class="dot"></i>GPU <span class="mono" id="scope-val-gpu">--°C</span>
+                  </button>
+                  <button class="legend-chip active" data-ch="pkgW" style="--ch-color:#FFB800">
+                    <i class="dot"></i>PKG <span class="mono" id="scope-val-pwr">--W</span>
+                  </button>
+                  <button class="legend-chip active" data-ch="sysTemp" style="--ch-color:#00E5FF">
+                    <i class="dot"></i>SYS <span class="mono" id="scope-val-sys">--°C</span>
+                  </button>
+                </div>
+              </div>
+              <div class="scope-canvas-wrap">
+                <canvas id="oscilloscope-canvas"></canvas>
+              </div>
+              <div class="scope-footer mono">
+                <span>WINDOW: 90s ROLLING</span>
+                <span id="scope-peak-readout">PEAK CPU: --°C · PEAK PKG: --W</span>
+                <span>60Hz PHOSPHOR TRACE</span>
+              </div>
+            </article>
+
+            <!-- Dual Jet-Turbine AeroBlade Gauges -->
+            <article class="panel panel-turbines">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span>AEROBLADE TURBINES</span>
+                </div>
+                <span class="panel-meta mono" id="fan-mode-readout">AUTO</span>
+              </div>
+              <div class="turbines-pair">
+                <div class="turbine-slot">
+                  <div class="turbine-stack">
+                    <canvas id="turbine-cpu-canvas" width="146" height="146"></canvas>
+                    <canvas id="turbine-cpu-rotor" class="turbine-rotor-layer" width="146" height="146"></canvas>
+                  </div>
+                  <div class="turbine-label">CPU AEROBLADE</div>
+                  <div class="turbine-metrics mono">
+                    <span class="t-rpm" id="turbine-cpu-rpm">0 RPM</span>
+                    <span class="t-pwm" id="turbine-cpu-pwm">0%</span>
+                  </div>
+                </div>
+                <div class="turbine-slot">
+                  <div class="turbine-stack">
+                    <canvas id="turbine-gpu-canvas" width="146" height="146"></canvas>
+                    <canvas id="turbine-gpu-rotor" class="turbine-rotor-layer" width="146" height="146"></canvas>
+                  </div>
+                  <div class="turbine-label">GPU AEROBLADE</div>
+                  <div class="turbine-metrics mono">
+                    <span class="t-rpm" id="turbine-gpu-rpm">0 RPM</span>
+                    <span class="t-pwm" id="turbine-gpu-pwm">0%</span>
+                  </div>
+                </div>
+              </div>
+              <div class="turbine-controls" id="cockpit-fan-pills">
+                <button class="seg-btn active" data-fanmode="auto">AUTO</button>
+                <button class="seg-btn" data-fanmode="curve">CURVE</button>
+                <button class="seg-btn" data-fanmode="turbo">TURBO</button>
+                <button class="seg-btn danger" data-fanmode="max">MAX 100%</button>
+              </div>
+            </article>
+          </div>
+
+          <div class="cockpit-bottom-grid">
+            <!-- Hardware Control Matrix -->
+            <article class="panel panel-switches">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip emerald"></span>
+                  <span>HARDWARE CONTROL MATRIX</span>
+                </div>
+                <span class="panel-meta mono">EC // WMI v4</span>
+              </div>
+              <div class="switch-matrix" id="hardware-switch-matrix">
+                <div class="hw-switch-card" data-toggle="battery_limiter">
+                  <div class="sw-info">
+                    <span class="sw-name">80% Battery Guard <button type="button" class="help-tip" data-tip="Caps battery charge at 80% via Acer WMI BatteryControl (79772EC5) to drastically reduce Li-ion wear when plugged in.">?</button></span>
+                    <span class="sw-desc">Cap charge ceiling for cell longevity</span>
+                  </div>
+                  <button class="aero-toggle" role="switch" aria-checked="false" data-toggle-btn="battery_limiter">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+
+                <div class="hw-switch-card" data-toggle="lcd_override">
+                  <div class="sw-info">
+                    <span class="sw-name">LCD Overdrive <button type="button" class="help-tip" data-tip="Boosts pixel voltage transitions on the 16-inch Predator panel for 3ms response time and sharper motion clarity.">?</button></span>
+                    <span class="sw-desc">3ms panel response acceleration</span>
+                  </div>
+                  <button class="aero-toggle" role="switch" aria-checked="false" data-toggle-btn="lcd_override">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+
+                <div class="hw-switch-card" data-toggle="usb_charging">
+                  <div class="sw-info">
+                    <span class="sw-name">USB Off-Charge</span>
+                    <span class="sw-desc">Keep powered USB-A active in S4/S5</span>
+                  </div>
+                  <button class="aero-toggle" role="switch" aria-checked="false" data-toggle-btn="usb_charging">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+
+                <div class="hw-switch-card" data-toggle="boot_sound">
+                  <div class="sw-info">
+                    <span class="sw-name">Boot Audio &amp; Logo</span>
+                    <span class="sw-desc">Predator firmware POST chime</span>
+                  </div>
+                  <button class="aero-toggle" role="switch" aria-checked="false" data-toggle-btn="boot_sound">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+
+                <div class="hw-switch-card" data-toggle="turbo_boost">
+                  <div class="sw-info">
+                    <span class="sw-name">Intel Turbo Boost</span>
+                    <span class="sw-desc">Arrow Lake-HX 5.4GHz boost ceiling</span>
+                  </div>
+                  <button class="aero-toggle" role="switch" aria-checked="true" data-toggle-btn="turbo_boost">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+
+                <div class="hw-switch-card" data-toggle="thermal_rgb">
+                  <div class="sw-info">
+                    <span class="sw-name">Thermal-Sync RGB</span>
+                    <span class="sw-desc">Bind 4-zone deck illumination to CPU °C</span>
+                  </div>
+                  <button class="aero-toggle" role="switch" aria-checked="false" data-toggle-btn="thermal_rgb">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Chassis Vital Strip -->
+            <article class="panel panel-vitals">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>CHASSIS VITAL TELEMETRY</span>
+                </div>
+                <span class="panel-meta mono" id="vital-kernel-meta">FEDORA 45</span>
+              </div>
+              <div class="vitals-grid">
+                <div class="vital-card">
+                  <div class="vital-k">SILICON // 24-CORE</div>
+                  <div class="vital-title">Core Ultra 9 275HX</div>
+                  <div class="vital-val mono" id="vital-cpu-main">--% · ---- MHz</div>
+                  <div class="vital-bar"><i id="vital-cpu-bar" style="width:0%"></i></div>
+                  <div class="vital-sub mono" id="vital-cpu-sub">PKG --°C · PL1 --W / PL2 --W</div>
+                </div>
+
+                <div class="vital-card">
+                  <div class="vital-k">DISCRETE GPU // GB205M</div>
+                  <div class="vital-title">RTX 5070 Ti Mobile</div>
+                  <div class="vital-val mono" id="vital-gpu-main">STANDBY</div>
+                  <div class="vital-bar cyan"><i id="vital-gpu-bar" style="width:0%"></i></div>
+                  <div class="vital-sub mono" id="vital-gpu-sub">iGPU: Intel xe active</div>
+                </div>
+
+                <div class="vital-card">
+                  <div class="vital-k">SYSTEM MEMORY</div>
+                  <div class="vital-title">Dual DDR5 DIMMs</div>
+                  <div class="vital-val mono" id="vital-ram-main">-- / -- GB</div>
+                  <div class="vital-bar emerald"><i id="vital-ram-bar" style="width:0%"></i></div>
+                  <div class="vital-sub mono" id="vital-ram-sub">DIMM A --°C · DIMM B --°C</div>
+                </div>
+
+                <div class="vital-card">
+                  <div class="vital-k">STORAGE ARRAY</div>
+                  <div class="vital-title">Dual PCIe NVMe</div>
+                  <div class="vital-val mono" id="vital-nvme-main">--°C / --°C</div>
+                  <div class="vital-bar cyan"><i id="vital-nvme-bar" style="width:35%"></i></div>
+                  <div class="vital-sub mono" id="vital-nvme-sub">Wi-Fi RF: --°C</div>
+                </div>
+
+                <div class="vital-card">
+                  <div class="vital-k">POWER &amp; USB-C PD</div>
+                  <div class="vital-title">BAT1 + Dual TB4</div>
+                  <div class="vital-val mono" id="vital-bat-main">--% · --.-V</div>
+                  <div class="vital-bar emerald"><i id="vital-bat-bar" style="width:80%"></i></div>
+                  <div class="vital-sub mono" id="vital-bat-sub">Health --% · Cycles --</div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 2: SILICON & POWER (24-CORE DIE LAB)
+        ================================================================== -->
+        <section class="deck-view" id="view-silicon">
+          <!-- 24-Core Die Map -->
+          <article class="panel panel-die">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span class="accent-pip"></span>
+                <span>24-CORE ARCHITECTURAL SILICON DIE MAP — CORE ULTRA 9 275HX</span>
+              </div>
+              <div class="die-header-stats mono">
+                <span class="die-chip amber" id="die-pcore-stat">8 P-CORES (LION COVE)</span>
+                <span class="die-chip cyan" id="die-ecore-stat">16 E-CORES (SKYMONT)</span>
+                <button class="action-btn cyan-btn mini-btn" id="btn-silicon-percore">TUNE PER-CORE</button>
+              </div>
+            </div>
+            <div id="silicon-die-root" class="silicon-die-root"></div>
+          </article>
+
+          <div class="silicon-bottom-grid">
+            <!-- Intel RAPL Power Envelope Console -->
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span>INTEL RAPL POWER ENVELOPE CONSOLE</span>
+                </div>
+                <button class="action-btn primary" id="btn-apply-rapl">APPLY RAPL</button>
+              </div>
+
+              <div class="rapl-meters">
+                <div class="rail-meter">
+                  <div class="rail-top"><span>PACKAGE</span><span class="mono" id="rapl-pkg-val">--.- W</span></div>
+                  <div class="rail-track"><i id="rapl-pkg-bar" class="fill-amber"></i></div>
+                </div>
+                <div class="rail-meter">
+                  <div class="rail-top"><span>IA CORES</span><span class="mono" id="rapl-core-val">--.- W</span></div>
+                  <div class="rail-track"><i id="rapl-core-bar" class="fill-orange"></i></div>
+                </div>
+                <div class="rail-meter">
+                  <div class="rail-top"><span>UNCORE / GT</span><span class="mono" id="rapl-uncore-val">--.- W</span></div>
+                  <div class="rail-track"><i id="rapl-uncore-bar" class="fill-cyan"></i></div>
+                </div>
+                <div class="rail-meter">
+                  <div class="rail-top"><span>PLATFORM PSYS</span><span class="mono" id="rapl-psys-val">--.- W</span></div>
+                  <div class="rail-track"><i id="rapl-psys-bar" class="fill-emerald"></i></div>
+                </div>
+              </div>
+
+              <div class="fader-stack">
+                <div class="fader-row">
+                  <div class="fader-head">
+                    <label for="slider-pl1">PL1 SUSTAINED LIMIT</label>
+                    <span class="fader-val mono" id="val-pl1">65 W</span>
+                  </div>
+                  <input type="range" id="slider-pl1" class="aero-slider" min="15" max="125" step="1" value="65" />
+                  <div class="fader-ticks mono"><span>15W</span><span>45W</span><span>75W</span><span>100W</span><span>125W</span></div>
+                </div>
+
+                <div class="fader-row">
+                  <div class="fader-head">
+                    <label for="slider-pl2">PL2 SHORT BURST LIMIT</label>
+                    <span class="fader-val mono" id="val-pl2">157 W</span>
+                  </div>
+                  <input type="range" id="slider-pl2" class="aero-slider" min="25" max="190" step="1" value="157" />
+                  <div class="fader-ticks mono"><span>25W</span><span>65W</span><span>110W</span><span>157W</span><span>190W</span></div>
+                </div>
+
+                <div class="fader-row">
+                  <div class="fader-head">
+                    <label for="slider-tau">TAU BOOST WINDOW</label>
+                    <span class="fader-val mono" id="val-tau">28 s</span>
+                  </div>
+                  <input type="range" id="slider-tau" class="aero-slider cyan" min="1" max="56" step="1" value="28" />
+                  <div class="fader-ticks mono"><span>1s</span><span>14s</span><span>28s</span><span>42s</span><span>56s</span></div>
+                </div>
+              </div>
+            </article>
+
+            <!-- Frequency, Governor, EPP & GPU Hybrid Matrix -->
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>FREQUENCY, HWP EPP &amp; GPU HYBRID MATRIX</span>
+                </div>
+                <button class="action-btn" id="btn-apply-cpu-policy">APPLY POLICY</button>
+              </div>
+
+              <div class="policy-grid">
+                <div class="policy-group">
+                  <span class="policy-label">CPU GOVERNOR</span>
+                  <div class="pill-group" id="governor-pills">
+                    <button class="seg-btn active" data-gov="powersave">POWERSAVE</button>
+                    <button class="seg-btn" data-gov="performance">PERFORMANCE</button>
+                  </div>
+                </div>
+
+                <div class="policy-group">
+                  <span class="policy-label">INTEL HWP ENERGY PERFORMANCE PREFERENCE</span>
+                  <div class="pill-group four" id="epp-pills">
+                    <button class="seg-btn" data-epp="power">POWER</button>
+                    <button class="seg-btn" data-epp="balance_power">BAL PWR</button>
+                    <button class="seg-btn active" data-epp="balance_performance">BAL PERF</button>
+                    <button class="seg-btn" data-epp="performance">MAX PERF</button>
+                  </div>
+                </div>
+
+                <div class="fader-row compact">
+                  <div class="fader-head">
+                    <label for="slider-pmax">P-CORE MAX CEILING</label>
+                    <span class="fader-val mono" id="val-pmax">5400 MHz</span>
+                  </div>
+                  <input type="range" id="slider-pmax" class="aero-slider" min="1600" max="5400" step="100" value="5400" />
+                </div>
+
+                <div class="fader-row compact">
+                  <div class="fader-head">
+                    <label for="slider-emax">E-CORE MAX CEILING</label>
+                    <span class="fader-val mono" id="val-emax">4600 MHz</span>
+                  </div>
+                  <input type="range" id="slider-emax" class="aero-slider cyan" min="1400" max="4700" step="100" value="4600" />
+                </div>
+              </div>
+
+              <div class="gpu-hybrid-box">
+                <div class="gpu-hybrid-head">
+                  <span class="policy-label">HYBRID GRAPHICS MATRIX</span>
+                  <div class="pill-group small" id="gpu-pm-pills">
+                    <button class="seg-btn active" data-gpupm="auto">D3COLD AUTO</button>
+                    <button class="seg-btn" data-gpupm="on">FORCE ACTIVE</button>
+                  </div>
+                </div>
+                <div class="gpu-cards-pair">
+                  <div class="gpu-mini-card">
+                    <div class="gpu-mini-top">
+                      <span class="gpu-badge cyan">iGPU · 00:02.0</span>
+                      <span class="mono gpu-state" id="igpu-state">ACTIVE</span>
+                    </div>
+                    <div class="gpu-mini-name" id="igpu-name">Intel Arrow Lake-S Graphics</div>
+                    <div class="gpu-mini-meta mono" id="igpu-driver">Driver: xe</div>
+                  </div>
+                  <div class="gpu-mini-card">
+                    <div class="gpu-mini-top">
+                      <span class="gpu-badge amber">dGPU · 02:00.0</span>
+                      <span class="mono gpu-state" id="dgpu-state">SUSPENDED</span>
+                    </div>
+                    <div class="gpu-mini-name" id="dgpu-name">NVIDIA GeForce RTX 5070 Ti Mobile</div>
+                    <div class="gpu-mini-meta mono" id="dgpu-stats">VRAM -- · --W · -- MHz</div>
+                  </div>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 3: OVERCLOCKING STUDIO (BASIC + EXPERT)
+        ================================================================== -->
+        <section class="deck-view" id="view-overclock">
+          <!-- Studio Header Strip -->
+          <div class="oc-header-strip">
+            <div class="oc-header-left">
+              <div class="oc-studio-title">
+                <span class="accent-pip"></span>
+                <span data-i18n="oc.title">OVERCLOCKING STUDIO</span>
+              </div>
+              <div class="pill-group oc-mode-switch three" id="oc-mode-tabs" role="tablist">
+                <button class="seg-btn active" data-octab="basic" role="tab" data-i18n="oc.basic">BASIC</button>
+                <button class="seg-btn" data-octab="expert" role="tab" data-i18n="oc.expert">EXPERT</button>
+                <button class="seg-btn" data-octab="autoscan" role="tab" data-i18n="oc.autoscan">AUTO-SCAN</button>
+              </div>
+            </div>
+
+            <div class="oc-readiness-pills">
+              <span class="oc-ready-pill" id="oc-pill-cpu" title="Core Ultra 9 275HX RAPL &amp; MSR Status">
+                <i class="r-dot"></i>
+                <span class="mono" id="oc-pill-cpu-txt">275HX POWER/MSR</span>
+              </span>
+              <span class="oc-ready-pill" id="oc-pill-gpu" title="RTX 5070 Ti Mobile NVML Status">
+                <i class="r-dot"></i>
+                <span class="mono" id="oc-pill-gpu-txt">RTX 5070 Ti NVML</span>
+              </span>
+            </div>
+
+            <button class="action-btn danger oc-reset-all" id="btn-oc-reset-all" data-i18n="oc.reset_all">
+              RESET ALL TO STOCK
+            </button>
+          </div>
+
+          <!-- ==================== BASIC TAB ==================== -->
+          <div class="oc-tab-pane active" id="oc-pane-basic">
+            <!-- 1-Click OC Presets Bar -->
+            <article class="panel oc-presets-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span>1-CLICK OVERCLOCK PRESETS</span>
+                </div>
+                <span class="panel-meta mono" id="oc-active-preset-meta">ACTIVE // STOCK</span>
+              </div>
+              <div class="oc-preset-grid" id="oc-preset-grid">
+                <button class="oc-preset-card active" data-ocpreset="stock">
+                  <span class="ocp-head"><span>STOCK SAFE</span><i class="ocp-pip"></i></span>
+                  <span class="ocp-sub mono">Factory VBIOS · PL1 80W / PL2 157W · +0 MHz</span>
+                </button>
+                <button class="oc-preset-card" data-ocpreset="daily_uv_boost">
+                  <span class="ocp-head"><span>DAILY BOOST</span><i class="ocp-pip"></i></span>
+                  <span class="ocp-sub mono">PL1 95W / PL2 165W · RTX +100 Core / +400 VRAM</span>
+                </button>
+                <button class="oc-preset-card" data-ocpreset="gaming_oc">
+                  <span class="ocp-head"><span>GAMING OC</span><i class="ocp-pip"></i></span>
+                  <span class="ocp-sub mono">PL1 115W / PL2 180W · RTX +165 Core / +800 VRAM</span>
+                </button>
+                <button class="oc-preset-card danger" data-ocpreset="apex_bench">
+                  <span class="ocp-head"><span>APEX BENCHMARK</span><i class="ocp-pip"></i></span>
+                  <span class="ocp-sub mono">PL1 145W / PL4 320W · Max TGP · RTX +240 / +1400</span>
+                </button>
+              </div>
+            </article>
+
+            <!-- Dual Hardware OC Cards -->
+            <div class="oc-basic-grid">
+              <!-- RTX 5070 Ti Mobile Quick OC Card -->
+              <article class="panel">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip emerald"></span>
+                    <span>RTX 5070 Ti MOBILE — QUICK OVERCLOCK</span>
+                  </div>
+                  <span class="panel-meta mono" id="oc-gpu-driver-meta">NVML // GB205M</span>
+                </div>
+
+                <!-- Live GPU Telemetry Strip -->
+                <div class="oc-tele-strip five">
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">CORE CLK</span>
+                    <span class="ot-v mono" id="oc-gpu-clk">-- MHz</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">VRAM CLK</span>
+                    <span class="ot-v mono" id="oc-gpu-memclk">-- MHz</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">GPU TEMP</span>
+                    <span class="ot-v mono" id="oc-gpu-temp">--°C</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">TGP DRAW</span>
+                    <span class="ot-v mono" id="oc-gpu-pwr">-- W</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">P-STATE</span>
+                    <span class="ot-v mono" id="oc-gpu-pstate">--</span>
+                  </div>
+                </div>
+
+                <!-- Live Throttle Reason LEDs -->
+                <div class="throttle-led-bar">
+                  <span class="policy-label">THROTTLE LEDs</span>
+                  <div class="throttle-leds" id="oc-throttle-leds">
+                    <span class="t-led" data-th="pwr"><i></i>PWR</span>
+                    <span class="t-led" data-th="therm"><i></i>THERM</span>
+                    <span class="t-led" data-th="vrel"><i></i>VREL</span>
+                    <span class="t-led" data-th="sw"><i></i>SW</span>
+                    <span class="t-led" data-th="sync"><i></i>SYNC</span>
+                  </div>
+                </div>
+
+                <!-- Nouveau / NVML Unavailable Notice -->
+                <div class="oc-status-banner hidden" id="oc-nouveau-banner">
+                  <span class="banner-dot"></span>
+                  <span id="oc-nouveau-banner-text">
+                    NVIDIA NVML Wayland OC is standby on nouveau — activates automatically on reboot into kernel 7.3.11 with nvidia-open + MOK enrolled.
+                  </span>
+                </div>
+
+                <!-- D3cold RTD3 Sleep Banner (0.0W power save) -->
+                <div class="oc-status-banner d3cold hidden" id="oc-d3cold-banner">
+                  <span class="banner-dot cyan"></span>
+                  <span class="d3cold-text">
+                    <strong>D3COLD SLEEPING (0.0W)</strong> — RTD3 fine-grained power-off active. Cached VBIOS limits &amp; OC sliders ready.
+                  </span>
+                  <button class="action-btn mini-btn cyan-btn" id="btn-wake-gpu">WAKE / PROBE GPU</button>
+                </div>
+
+                <!-- Basic GPU Sliders -->
+                <div class="fader-stack">
+                  <div class="fader-row">
+                    <div class="fader-head">
+                      <label for="oc-gpu-core">GPU CORE CLOCK OFFSET <button type="button" class="help-tip" data-tip="Shifts the RTX 5070 Ti GPU voltage-frequency curve vertically via NVML SetGpcClkVfOffset. Start with +90 to +150 MHz.">?</button></label>
+                      <span class="fader-val mono" id="val-oc-gpu-core">+0 MHz</span>
+                    </div>
+                    <input type="range" id="oc-gpu-core" class="aero-slider" min="-300" max="350" step="5" value="0" />
+                    <div class="fader-ticks mono"><span>-300</span><span>-150</span><span>0 MHz</span><span>+175</span><span>+350</span></div>
+                  </div>
+
+                  <div class="fader-row">
+                    <div class="fader-head">
+                      <label for="oc-gpu-mem">VRAM CLOCK OFFSET <button type="button" class="help-tip" data-tip="Offsets GDDR7 memory transfer clock via NVML SetMemClkVfOffset. Memory ECC silently corrects errors before crashing—watch benchmark score.">?</button></label>
+                      <span class="fader-val mono" id="val-oc-gpu-mem">+0 MHz</span>
+                    </div>
+                    <input type="range" id="oc-gpu-mem" class="aero-slider cyan" min="-500" max="2000" step="25" value="0" />
+                    <div class="fader-ticks mono"><span>-500</span><span>0</span><span>+600</span><span>+1300</span><span>+2000</span></div>
+                  </div>
+
+                  <div class="fader-row">
+                    <div class="fader-head">
+                      <label for="oc-gpu-tgp">TGP POWER LIMIT <button type="button" class="help-tip" data-tip="Sets GPU Total Graphics Power ceiling (5W–140W VBIOS range). Higher TGP sustains higher boost clocks under load.">?</button></label>
+                      <span class="fader-val mono" id="val-oc-gpu-tgp">115 W</span>
+                    </div>
+                    <input type="range" id="oc-gpu-tgp" class="aero-slider" min="50" max="140" step="1" value="115" />
+                    <div class="fader-ticks mono" id="oc-gpu-tgp-ticks"><span>50W</span><span>75W</span><span>100W</span><span>120W</span><span>140W</span></div>
+                  </div>
+                </div>
+
+                <div class="oc-card-actions">
+                  <button class="action-btn primary" id="btn-apply-gpu-oc-basic">APPLY GPU OC</button>
+                  <button class="action-btn cyan-btn" id="btn-open-vf-editor" data-i18n="oc.open_vf">OPEN V/F CURVE EDITOR</button>
+                  <button class="action-btn" id="btn-reset-gpu-oc-basic">RESET GPU</button>
+                </div>
+              </article>
+
+              <!-- Core Ultra 9 275HX Quick OC Card -->
+              <article class="panel">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip"></span>
+                    <span>CORE ULTRA 9 275HX — QUICK OVERCLOCK</span>
+                  </div>
+                  <span class="panel-meta mono" id="oc-cpu-live-meta">RAPL + P-STATE</span>
+                </div>
+
+                <!-- Live CPU Power Envelope Readback -->
+                <div class="oc-tele-strip four">
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">PL1 LIVE</span>
+                    <span class="ot-v mono" id="oc-cpu-pl1-live">-- W</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">PL2 LIVE</span>
+                    <span class="ot-v mono" id="oc-cpu-pl2-live">-- W</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">PL4 PEAK</span>
+                    <span class="ot-v mono" id="oc-cpu-pl4-live">-- W</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">PKG TEMP</span>
+                    <span class="ot-v mono" id="oc-cpu-temp-live">--°C</span>
+                  </div>
+                </div>
+
+                <!-- Basic CPU RAPL Sliders -->
+                <div class="fader-stack">
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="oc-cpu-pl1">PL1 SUSTAINED POWER <button type="button" class="help-tip" data-tip="Long-term continuous CPU wattage ceiling after Tau expires (Intel RAPL constraint 0). Directly controls all-core sustained speeds &amp; heat.">?</button></label>
+                      <span class="fader-val mono" id="val-oc-cpu-pl1">105 W</span>
+                    </div>
+                    <input type="range" id="oc-cpu-pl1" class="aero-slider" min="15" max="175" step="1" value="105" />
+                    <div class="fader-ticks mono"><span>15W</span><span>55W</span><span>95W</span><span>135W</span><span>175W</span></div>
+                  </div>
+
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="oc-cpu-pl2">PL2 SHORT BURST POWER <button type="button" class="help-tip" data-tip="Short-term Turbo Boost power limit (RAPL constraint 1) allowed during the Tau time window for snappy burst workloads.">?</button></label>
+                      <span class="fader-val mono" id="val-oc-cpu-pl2">160 W</span>
+                    </div>
+                    <input type="range" id="oc-cpu-pl2" class="aero-slider" min="25" max="220" step="1" value="160" />
+                    <div class="fader-ticks mono"><span>25W</span><span>75W</span><span>125W</span><span>175W</span><span>220W</span></div>
+                  </div>
+
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="oc-cpu-pl4">PL4 PEAK TRANSIENT POWER <button type="button" class="help-tip" data-tip="Instantaneous sub-millisecond silicon current spike limit (RAPL MMIO constraint 2, factory 291W on PHN16-73).">?</button></label>
+                      <span class="fader-val mono" id="val-oc-cpu-pl4">291 W</span>
+                    </div>
+                    <input type="range" id="oc-cpu-pl4" class="aero-slider cyan" min="100" max="320" step="1" value="291" />
+                    <div class="fader-ticks mono"><span>100W</span><span>160W</span><span>220W</span><span>280W</span><span>320W</span></div>
+                  </div>
+
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="oc-cpu-tau">TAU BOOST TIME WINDOW <button type="button" class="help-tip" data-tip="Duration in seconds the CPU may draw up to PL2 before ramping down to PL1 sustained power.">?</button></label>
+                      <span class="fader-val mono" id="val-oc-cpu-tau">56 s</span>
+                    </div>
+                    <input type="range" id="oc-cpu-tau" class="aero-slider cyan" min="1" max="128" step="1" value="56" />
+                  </div>
+                </div>
+
+                <div class="oc-toggles-pair">
+                  <div class="hw-switch-card compact">
+                    <div class="sw-info">
+                      <span class="sw-name">HWP Dynamic Boost <button type="button" class="help-tip" data-tip="Intel P-State hardware boost that instantaneously spikes core clocks when threads wake from I/O waits.">?</button></span>
+                      <span class="sw-desc">Fast transient IO/compute boost</span>
+                    </div>
+                    <button class="aero-toggle" id="oc-toggle-hwp" role="switch" aria-checked="true">
+                      <span class="led"></span><span class="thumb"></span>
+                    </button>
+                  </div>
+                  <div class="hw-switch-card compact">
+                    <div class="sw-info">
+                      <span class="sw-name">Intel Turbo Boost</span>
+                      <span class="sw-desc">5.4GHz P-Core / 4.7GHz E-Core</span>
+                    </div>
+                    <button class="aero-toggle" id="oc-toggle-turbo" role="switch" aria-checked="true">
+                      <span class="led"></span><span class="thumb"></span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="oc-card-actions">
+                  <button class="action-btn primary full" id="btn-apply-cpu-oc-basic">APPLY CPU OC</button>
+                </div>
+              </article>
+            </div>
+
+            <!-- Max CPU & GPU Thermal Ceiling Limits Strip -->
+            <article class="panel oc-templimits-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span data-i18n="oc.temp_limits">THERMAL CEILING LIMITS (HW TCC &amp; GPU GUARD)</span>
+                </div>
+                <div class="temp-limits-head-right">
+                  <span class="gate-badge ok mono" id="oc-tcc-hw-badge">HW TCC: 92°C (OFFSET 13)</span>
+                  <button class="action-btn primary mini-btn" id="btn-apply-temp-limits" data-i18n="oc.apply_temps">APPLY TEMP LIMITS</button>
+                </div>
+              </div>
+              <div class="temp-limits-grid">
+                <div class="tl-box">
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="oc-limit-cpu-temp">275HX CPU MAX TEMP <button type="button" class="help-tip" data-tip="Hardware-native Intel DTT TCC Offset (works even with Secure Boot ON!). Writes 105 - target to silicon tcc_offset_degree_celsius.">?</button></label>
+                      <span class="fader-val mono" id="val-oc-limit-cpu-temp">92°C</span>
+                    </div>
+                    <input type="range" id="oc-limit-cpu-temp" class="aero-slider" min="65" max="105" step="1" value="92" />
+                    <div class="fader-ticks mono"><span>65°C</span><span>75°C</span><span>85°C</span><span>95°C</span><span>105°C TjMax</span></div>
+                  </div>
+                </div>
+
+                <div class="tl-box">
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="oc-limit-gpu-temp">RTX 5070 Ti GPU MAX TEMP <button type="button" class="help-tip" data-tip="Sets GPU thermal ceiling (60–87°C). When Guard is enabled, smoothly steps down TGP only while GPU is active—never wakes a D3cold GPU.">?</button> <span class="mono tl-vbios-tags" id="oc-gpu-vbios-markers">(87°C GPS · 89°C MAX · 99°C SLOW)</span></label>
+                      <span class="fader-val mono" id="val-oc-limit-gpu-temp">83°C</span>
+                    </div>
+                    <input type="range" id="oc-limit-gpu-temp" class="aero-slider cyan" min="60" max="87" step="1" value="83" />
+                    <div class="fader-ticks mono"><span>60°C</span><span>70°C</span><span>78°C</span><span>83°C</span><span>87°C GPS</span></div>
+                  </div>
+                </div>
+
+                <div class="tl-guard-box">
+                  <div class="sw-info">
+                    <span class="sw-name">GPU Thermal Guard</span>
+                    <span class="sw-desc" id="oc-gpu-guard-desc">Smooth TGP step-down &gt; limit (zero D3cold wake)</span>
+                  </div>
+                  <button class="aero-toggle" id="oc-toggle-gpu-guard" role="switch" aria-checked="true">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+              </div>
+            </article>
+          </div>
+
+          <!-- ==================== EXPERT TAB ==================== -->
+          <div class="oc-tab-pane" id="oc-pane-expert">
+            <!-- Expert Hardware Interlock Banner -->
+            <div class="oc-interlock-bar" id="oc-interlock-bar">
+              <div class="oc-interlock-info">
+                <span class="safety-dot"></span>
+                <span><strong>ENTHUSIAST HARDWARE FORGE:</strong> Expanded NVML offset ceilings, clock locks, FIVR voltage mailbox (MSR <code>0x150</code>), and raw MSR writes require explicit safety interlock arming.</span>
+              </div>
+              <label class="arm-interlock">
+                <input type="checkbox" id="oc-expert-arm" />
+                <span class="arm-pill">EXPERT INTERLOCK: <strong id="oc-expert-arm-label">SAFE</strong></span>
+              </label>
+            </div>
+
+            <div class="oc-expert-grid">
+              <!-- LEFT: RTX 5070 Ti Mobile NVML Expert Controls -->
+              <article class="panel">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip emerald"></span>
+                    <span>RTX 5070 Ti — NVML EXPERT CONTROLS</span>
+                  </div>
+                  <span class="panel-meta mono" id="oc-exp-gpu-vbios">VBIOS --</span>
+                </div>
+
+                <div class="fader-stack">
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="oc-exp-gpu-core">EXPANDED CORE OFFSET (-500..+500)</label>
+                      <span class="fader-val mono" id="val-oc-exp-gpu-core">+0 MHz</span>
+                    </div>
+                    <input type="range" id="oc-exp-gpu-core" class="aero-slider" min="-500" max="500" step="5" value="0" />
+                  </div>
+
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="oc-exp-gpu-mem">EXPANDED VRAM OFFSET (-1000..+3000)</label>
+                      <span class="fader-val mono" id="val-oc-exp-gpu-mem">+0 MHz</span>
+                    </div>
+                    <input type="range" id="oc-exp-gpu-mem" class="aero-slider cyan" min="-1000" max="3000" step="25" value="0" />
+                  </div>
+
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="oc-exp-gpu-tgp">EXPERT TGP POWER LIMIT</label>
+                      <span class="fader-val mono" id="val-oc-exp-gpu-tgp">115 W</span>
+                    </div>
+                    <input type="range" id="oc-exp-gpu-tgp" class="aero-slider" min="50" max="140" step="1" value="115" />
+                  </div>
+                </div>
+
+                <!-- Clock Lock Matrix -->
+                <div class="oc-lock-box">
+                  <div class="oc-lock-row">
+                    <div class="oc-lock-head">
+                      <span class="policy-label">GPU CORE CLOCK LOCK RANGE (MHz)</span>
+                      <button class="aero-toggle mini-sw" id="oc-lock-gpu-toggle" role="switch" aria-checked="false" title="Lock GPU Core Clocks">
+                        <span class="led"></span><span class="thumb"></span>
+                      </button>
+                    </div>
+                    <div class="oc-minmax-inputs">
+                      <label><span>MIN</span><input type="number" id="oc-lock-gpu-min" class="aero-input mono" value="1500" min="210" max="3200" step="15" /></label>
+                      <label><span>MAX</span><input type="number" id="oc-lock-gpu-max" class="aero-input mono" value="2550" min="210" max="3200" step="15" /></label>
+                    </div>
+                  </div>
+
+                  <div class="oc-lock-row">
+                    <div class="oc-lock-head">
+                      <span class="policy-label">VRAM CLOCK LOCK RANGE (MHz)</span>
+                      <button class="aero-toggle mini-sw" id="oc-lock-mem-toggle" role="switch" aria-checked="false" title="Lock VRAM Clocks">
+                        <span class="led"></span><span class="thumb"></span>
+                      </button>
+                    </div>
+                    <div class="oc-minmax-inputs">
+                      <label><span>MIN</span><input type="number" id="oc-lock-mem-min" class="aero-input mono" value="5000" min="405" max="16000" step="50" /></label>
+                      <label><span>MAX</span><input type="number" id="oc-lock-mem-max" class="aero-input mono" value="14001" min="405" max="16000" step="50" /></label>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Persistence & Telemetry Readout -->
+                <div class="hw-switch-card compact">
+                  <div class="sw-info">
+                    <span class="sw-name">NVML Persistence Mode</span>
+                    <span class="sw-desc">Keep NVIDIA kernel state &amp; OC clocks resident</span>
+                  </div>
+                  <button class="aero-toggle" id="oc-toggle-persist" role="switch" aria-checked="false">
+                    <span class="led"></span><span class="thumb"></span>
+                  </button>
+                </div>
+
+                <div class="oc-gpu-spec-box mono" id="oc-exp-gpu-specs">
+                  <div><span>PCIe LINK:</span> <strong id="oc-exp-pcie">--</strong></div>
+                  <div><span>DRIVER:</span> <strong id="oc-exp-drv">--</strong></div>
+                  <div><span>THROTTLES:</span> <strong id="oc-exp-throttles">NONE</strong></div>
+                </div>
+
+                <div class="oc-card-actions">
+                  <button class="action-btn primary" id="btn-apply-gpu-oc-expert" disabled>APPLY EXPERT GPU OC</button>
+                  <button class="action-btn" id="btn-reset-gpu-oc-expert">RESET GPU</button>
+                </div>
+              </article>
+
+              <!-- RIGHT: Core Ultra 9 275HX FIVR Voltage, Frequency Envelope & Raw MSR Console -->
+              <article class="panel oc-expert-cpu-panel">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip"></span>
+                    <span>275HX — FIVR VOLTAGE (MSR 0x150), ENVELOPE &amp; RAW MSR</span>
+                  </div>
+                  <span class="panel-meta mono" id="oc-msr-canwrite-tag">PROBE</span>
+                </div>
+
+                <!-- Live Hardware Gate Status Bar -->
+                <div class="msr-gate-bar">
+                  <div class="msr-gate-badges mono">
+                    <span class="gate-badge" id="gate-lockdown">LOCKDOWN: --</span>
+                    <span class="gate-badge" id="gate-msr-dev">/dev/cpu/0/msr: --</span>
+                    <span class="gate-badge" id="gate-oc-lock">IA32_OC_LOCK: --</span>
+                  </div>
+                  <div class="msr-gate-reason" id="gate-reason-text">Probing kernel lockdown &amp; MSR 0x194 OC lock...</div>
+                  <div class="msr-unlock-hint">
+                    Sanctioned Unlock: Reboot → F2 BIOS Setup → disable Secure Boot to clear Linux <code>lockdown=integrity</code> and unlock <code>/dev/cpu/*/msr</code>.
+                  </div>
+                </div>
+
+                <!-- FIVR Voltage Offsets (MSR 0x150) -->
+                <div class="oc-subbox compact-box">
+                  <div class="oc-subbox-head">
+                    <span class="policy-label">FIVR VOLTAGE OFFSETS (INTEL OC MAILBOX 0x150)</span>
+                    <button class="action-btn primary mini-btn" id="btn-apply-voltage" disabled>APPLY VOLTAGE</button>
+                  </div>
+                  <div class="fivr-grid three-row">
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-mv-pcore">P-CORE</label><span class="fader-val mono" id="val-oc-mv-pcore">+0 mV</span></div>
+                      <input type="range" id="oc-mv-pcore" class="aero-slider" min="-150" max="50" step="5" value="0" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-mv-ecore">E-CORE</label><span class="fader-val mono" id="val-oc-mv-ecore">+0 mV</span></div>
+                      <input type="range" id="oc-mv-ecore" class="aero-slider cyan" min="-150" max="50" step="5" value="0" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-mv-ring">RING / CACHE</label><span class="fader-val mono" id="val-oc-mv-ring">+0 mV</span></div>
+                      <input type="range" id="oc-mv-ring" class="aero-slider" min="-150" max="50" step="5" value="0" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-mv-igpu">iGPU</label><span class="fader-val mono" id="val-oc-mv-igpu">+0 mV</span></div>
+                      <input type="range" id="oc-mv-igpu" class="aero-slider cyan" min="-150" max="50" step="5" value="0" />
+                    </div>
+                    <div class="fader-row compact fivr-span">
+                      <div class="fader-head"><label for="oc-mv-sa">SYSTEM AGENT</label><span class="fader-val mono" id="val-oc-mv-sa">+0 mV</span></div>
+                      <input type="range" id="oc-mv-sa" class="aero-slider" min="-100" max="50" step="5" value="0" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 275HX Turbo Ratio Multipliers (MSR 0x1AD — Exceed Stock 5.4 / 4.7 GHz) -->
+                <div class="oc-subbox compact-box">
+                  <div class="oc-subbox-head">
+                    <span class="policy-label">275HX TURBO RATIO MULTIPLIERS (MSR 0x1AD — EXCEED 5.4 / 4.7 GHz)</span>
+                    <button class="action-btn primary mini-btn" id="btn-apply-ratios" disabled>APPLY RATIOS</button>
+                  </div>
+                  <div class="ratio-grid">
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-ratio-pmax">P-CORE MAX</label><span class="fader-val mono" id="val-oc-ratio-pmax">54x (5.4G)</span></div>
+                      <input type="range" id="oc-ratio-pmax" class="aero-slider" min="54" max="60" step="1" value="54" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-ratio-pall">P-CORE ALL-CORE</label><span class="fader-val mono" id="val-oc-ratio-pall">50x (5.0G)</span></div>
+                      <input type="range" id="oc-ratio-pall" class="aero-slider" min="46" max="56" step="1" value="50" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-ratio-emax">E-CORE MAX</label><span class="fader-val mono" id="val-oc-ratio-emax">47x (4.7G)</span></div>
+                      <input type="range" id="oc-ratio-emax" class="aero-slider cyan" min="47" max="52" step="1" value="47" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-ratio-eall">E-CORE ALL-CORE</label><span class="fader-val mono" id="val-oc-ratio-eall">45x (4.5G)</span></div>
+                      <input type="range" id="oc-ratio-eall" class="aero-slider cyan" min="42" max="50" step="1" value="45" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Cluster Frequency & P-State Envelope -->
+                <div class="oc-subbox">
+                  <div class="oc-subbox-head">
+                    <span class="policy-label">CLUSTER FREQUENCY &amp; P-STATE ENVELOPE</span>
+                    <button class="action-btn mini-btn" id="btn-apply-cpu-envelope">APPLY ENVELOPE</button>
+                  </div>
+                  <div class="envelope-grid">
+                    <div class="env-pair">
+                      <span class="env-lbl">P-CORE MHz</span>
+                      <input type="number" id="oc-pmin-mhz" class="aero-input mono" value="800" min="800" max="5400" step="100" />
+                      <span class="env-sep">→</span>
+                      <input type="number" id="oc-pmax-mhz" class="aero-input mono" value="5400" min="1200" max="5400" step="100" />
+                    </div>
+                    <div class="env-pair">
+                      <span class="env-lbl">E-CORE MHz</span>
+                      <input type="number" id="oc-emin-mhz" class="aero-input mono" value="800" min="800" max="4700" step="100" />
+                      <span class="env-sep">→</span>
+                      <input type="number" id="oc-emax-mhz" class="aero-input mono" value="4600" min="1200" max="4700" step="100" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-min-perf">MIN PERF %</label><span class="fader-val mono" id="val-oc-min-perf">15%</span></div>
+                      <input type="range" id="oc-min-perf" class="aero-slider cyan" min="10" max="100" step="1" value="15" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head"><label for="oc-max-perf">MAX PERF %</label><span class="fader-val mono" id="val-oc-max-perf">100%</span></div>
+                      <input type="range" id="oc-max-perf" class="aero-slider" min="10" max="100" step="1" value="100" />
+                    </div>
+                  </div>
+                </div>
+
+                <!-- Guarded Raw MSR Console -->
+                <div class="oc-subbox msr-console-box">
+                  <div class="oc-subbox-head">
+                    <span class="policy-label">GUARDED RAW MSR READ / WRITE CONSOLE</span>
+                    <div class="msr-quick-chips mono">
+                      <button class="msr-chip" data-msrreg="0x194">0x194 FLEX</button>
+                      <button class="msr-chip" data-msrreg="0x1AD">0x1AD TURBO</button>
+                      <button class="msr-chip" data-msrreg="0x150">0x150 FIVR</button>
+                    </div>
+                  </div>
+                  <div class="msr-cmd-row">
+                    <input type="number" id="msr-cpu-id" class="aero-input mono msr-cpu" value="0" min="0" max="23" title="CPU ID" />
+                    <input type="text" id="msr-reg-hex" class="aero-input mono msr-reg" value="0x194" placeholder="0x194" title="MSR Register Hex" />
+                    <input type="text" id="msr-val-hex" class="aero-input mono msr-val" value="" placeholder="Write Value (hex, optional)" />
+                    <button class="action-btn mini-btn" id="btn-msr-read">READ MSR</button>
+                    <button class="action-btn danger mini-btn" id="btn-msr-write" disabled>WRITE MSR</button>
+                  </div>
+                  <pre class="wmi-terminal mono msr-log" id="msr-terminal-log">[MSR LAB] Ready. READ queries /dev/cpu/&lt;id&gt;/msr; WRITE requires EXPERT INTERLOCK ARMED.</pre>
+                </div>
+              </article>
+            </div>
+
+            <!-- MSI Afterburner-Style Interactive GPU V/F Curve Editor -->
+            <article class="panel oc-vf-panel" id="oc-vf-card">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span data-i18n="oc.vf_title">RTX 5070 Ti — INTERACTIVE GPU V/F CURVE EDITOR</span>
+                </div>
+                <div class="vf-header-actions">
+                  <span class="mono vf-sel-readout" id="vf-selected-readout">900 mV · 2340 MHz (+0 MHz)</span>
+                  <button class="action-btn cyan-btn mini-btn" id="btn-vf-flatten" data-i18n="oc.flatten_vf">FLATTEN AT SELECTED (UNDERVOLT)</button>
+                  <button class="action-btn primary mini-btn" id="btn-vf-apply" data-i18n="oc.apply_vf">APPLY V/F CURVE</button>
+                  <button class="action-btn mini-btn" id="btn-vf-reset" data-i18n="oc.reset_vf">RESET CURVE</button>
+                </div>
+              </div>
+
+              <div class="vf-toolbar-row">
+                <div class="vf-presets">
+                  <span class="policy-label">PRESETS:</span>
+                  <button class="preset-chip" data-vfpreset="stock">Stock Curve</button>
+                  <button class="preset-chip" data-vfpreset="cool_uv">Cool UV (875mV)</button>
+                  <button class="preset-chip" data-vfpreset="balanced_uv_oc">Balanced UV+OC (950mV)</button>
+                  <button class="preset-chip" data-vfpreset="max_boost">Max Boost (+180MHz)</button>
+                </div>
+                <div class="vf-shift-inline">
+                  <label for="vf-shift-slider">GLOBAL SHIFT</label>
+                  <input type="range" id="vf-shift-slider" class="aero-slider mini" min="-300" max="350" step="15" value="0" />
+                  <span class="mono" id="val-vf-shift">+0 MHz</span>
+                </div>
+              </div>
+
+              <div class="vf-canvas-wrap">
+                <canvas id="vf-curve-canvas"></canvas>
+              </div>
+
+              <div class="vf-footer-note mono">
+                <span>Drag any voltage-bin node vertically · Click node + FLATTEN (Shift+L style) to undervolt-cap peak clock</span>
+                <span>Linux Wayland NVML applies Global V/F Shift (SetGpcClkVfOffset) + Dynamic Ceiling Lock (SetGpuLockedClocks).</span>
+              </div>
+            </article>
+
+            <!-- 24-Core Individual Per-Core CPU Clock Tuner -->
+            <article class="panel oc-percore-panel" id="oc-percore-card">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>24-CORE PER-CORE CLOCK TUNER (P-CORES 0–7 &amp; E-CORES 8–23)</span>
+                  <button type="button" class="help-tip" data-tip="Each of the 24 Arrow Lake-HX cores has an independent cpufreq domain. ★ marks Intel Turbo Boost Max 3.0 favored 5.4 GHz P-Cores (P01 &amp; P05).">?</button>
+                </div>
+                <div class="percore-head-actions">
+                  <span class="mono vf-sel-readout" id="pc-selected-badge">P01 ★ FAVORED · 5400 MHz HW MAX</span>
+                  <button class="action-btn mini-btn" id="btn-pc-reset-all">RESET ALL 24 CORES</button>
+                </div>
+              </div>
+
+              <div class="percore-grids-wrap">
+                <div class="percore-group p-grp">
+                  <div class="pc-grp-lbl mono"><span>P-CORES (0–7)</span><span style="color:var(--amber)">★ = 5.4 GHz FAVORED</span></div>
+                  <div class="pc-tiles-p" id="pc-tiles-p"></div>
+                </div>
+                <div class="percore-group e-grp">
+                  <div class="pc-grp-lbl mono"><span>E-CORES (8–23)</span><span style="color:var(--cyan)">4.7 GHz MAX</span></div>
+                  <div class="pc-tiles-e" id="pc-tiles-e"></div>
+                </div>
+              </div>
+
+              <div class="percore-tuner-bar">
+                <div class="pc-tuner-sliders">
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="pc-min-slider">INDIVIDUAL MIN MHz</label>
+                      <span class="fader-val mono" id="val-pc-min">800 MHz</span>
+                    </div>
+                    <input type="range" id="pc-min-slider" class="aero-slider cyan" min="800" max="5400" step="100" value="800" />
+                  </div>
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="pc-max-slider">INDIVIDUAL MAX MHz (OC ZONE: UP TO 6.2G P / 5.4G E)</label>
+                      <span class="fader-val mono" id="val-pc-max">5400 MHz</span>
+                    </div>
+                    <input type="range" id="pc-max-slider" class="aero-slider" min="800" max="6200" step="100" value="5400" />
+                  </div>
+                </div>
+
+                <div class="pc-tuner-controls">
+                  <span class="gate-badge err mono hidden" id="pc-oc-zone-badge">OC TARGET: 5800 MHz (58x MSR)</span>
+                  <div class="pc-online-wrap">
+                    <span class="policy-label" id="pc-online-lbl">ONLINE</span>
+                    <button class="aero-toggle mini-sw" id="pc-toggle-online" role="switch" aria-checked="true">
+                      <span class="led"></span><span class="thumb"></span>
+                    </button>
+                  </div>
+                  <button class="action-btn primary mini-btn" id="btn-pc-apply">APPLY CORE</button>
+                  <button class="action-btn cyan-btn mini-btn" id="btn-pc-sync-cluster">SYNC TO ALL P-CORES</button>
+                </div>
+              </div>
+              <div class="pc-msr-note mono hidden" id="pc-msr-note"></div>
+            </article>
+          </div>
+          <!-- ==================== AUTO-SCAN TAB ==================== -->
+          <div class="oc-tab-pane" id="oc-pane-autoscan">
+            <div class="oc-autoscan-grid">
+              <!-- LEFT: Scanner Configuration & Controls -->
+              <article class="panel oc-scan-config-panel">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip"></span>
+                    <span>SCANNER CONFIGURATION &amp; CONTROLS</span>
+                  </div>
+                  <span class="panel-meta mono" id="scan-engine-meta">CUDA FMA // 24C</span>
+                </div>
+
+                <div class="policy-group">
+                  <span class="policy-label">HARDWARE TARGET</span>
+                  <div class="pill-group" id="scan-target-pills">
+                    <button class="seg-btn active" data-scantarget="gpu">RTX 5070 Ti GPU</button>
+                    <button class="seg-btn" data-scantarget="cpu">CORE ULTRA 9 275HX CPU</button>
+                  </div>
+                </div>
+
+                <div class="policy-group">
+                  <span class="policy-label">VERIFICATION MODE</span>
+                  <div class="scan-mode-list" id="scan-mode-list">
+                    <!-- Dynamically populated for GPU or CPU -->
+                  </div>
+                </div>
+
+                <div class="fader-stack">
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="scan-step-sec">STEP STRESS DURATION</label>
+                      <span class="fader-val mono" id="val-scan-step-sec">4 s</span>
+                    </div>
+                    <input type="range" id="scan-step-sec" class="aero-slider cyan" min="2" max="10" step="1" value="4" />
+                    <div class="fader-ticks mono"><span>2s (Fast)</span><span>4s (Std)</span><span>7s (Thorough)</span><span>10s</span></div>
+                  </div>
+
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="scan-max-temp">THERMAL GUARD CEILING</label>
+                      <span class="fader-val mono" id="val-scan-max-temp">85 °C</span>
+                    </div>
+                    <input type="range" id="scan-max-temp" class="aero-slider" min="75" max="92" step="1" value="85" />
+                    <div class="fader-ticks mono"><span>75°C</span><span>80°C</span><span>85°C</span><span>92°C</span></div>
+                  </div>
+
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="scan-backoff" id="lbl-scan-backoff">SAFETY BACKOFF MARGIN (CORE)</label>
+                      <span class="fader-val mono" id="val-scan-backoff">30 MHz</span>
+                    </div>
+                    <input type="range" id="scan-backoff" class="aero-slider cyan" min="15" max="60" step="15" value="30" />
+                    <div class="fader-ticks mono" id="ticks-scan-backoff"><span>15 MHz</span><span>30 MHz</span><span>45 MHz</span><span>60 MHz</span></div>
+                  </div>
+                </div>
+
+                <div class="scan-action-stack">
+                  <button class="action-btn primary full scan-big-btn" id="btn-scan-start">START AUTO-SCAN</button>
+                  <button class="action-btn danger full scan-big-btn" id="btn-scan-abort" disabled>ABORT &amp; RESTORE STOCK</button>
+                  <button class="action-btn emerald full scan-big-btn" id="btn-scan-apply" disabled>APPLY VERIFIED OC</button>
+                </div>
+              </article>
+
+              <!-- RIGHT: Live Telemetry Curve & Verification Results -->
+              <article class="panel oc-scan-results-panel">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip cyan"></span>
+                    <span>LIVE TELEMETRY CURVE &amp; VERIFICATION RESULTS</span>
+                  </div>
+                  <span class="panel-meta mono" id="scan-progress-pct">0%</span>
+                </div>
+
+                <!-- 4 Live Stat Tiles -->
+                <div class="oc-tele-strip four">
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">PHASE</span>
+                    <span class="ot-v mono" id="scan-stat-phase">IDLE</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">CURRENT STEP</span>
+                    <span class="ot-v mono" id="scan-stat-step">--</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">BEST STABLE</span>
+                    <span class="ot-v mono" id="scan-stat-best">--</span>
+                  </div>
+                  <div class="oc-tele-cell verified-cell">
+                    <span class="ot-k">VERIFIED SAFE RESULT</span>
+                    <span class="ot-v mono" id="scan-stat-verified">PENDING</span>
+                  </div>
+                </div>
+
+                <!-- Animated Progress Track -->
+                <div class="scan-progress-track">
+                  <i id="scan-progress-bar" style="width:0%"></i>
+                </div>
+
+                <!-- High-DPI Step Curve Canvas -->
+                <div class="scan-canvas-wrap">
+                  <canvas id="oc-scan-canvas"></canvas>
+                </div>
+
+                <!-- Live Scanner Log Console -->
+                <pre class="wmi-terminal mono scan-log-console" id="oc-scan-log">[AUTO-SCAN] Ready. Select RTX 5070 Ti GPU (CUDA FP32 FMA self-verifying kernel) or Core Ultra 9 275HX CPU and press START AUTO-SCAN.</pre>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 4: THERMAL & FANS (ACOUSTIC CURVE STUDIO)
+        ================================================================== -->
+        <section class="deck-view" id="view-thermal">
+          <div class="thermal-top-grid">
+            <!-- Interactive Dual Bezier Fan Curve Editor -->
+            <article class="panel panel-curve">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>ACOUSTIC BEZIER FAN CURVE STUDIO</span>
+                </div>
+                <div class="curve-toolbar">
+                  <div class="pill-group small" id="curve-target-tabs">
+                    <button class="seg-btn active" data-curvetarget="cpu">CPU AEROBLADE</button>
+                    <button class="seg-btn" data-curvetarget="gpu">GPU AEROBLADE</button>
+                  </div>
+                  <button class="action-btn primary" id="btn-apply-curve">APPLY CURVE</button>
+                </div>
+              </div>
+
+              <div class="curve-presets-row">
+                <span class="policy-label">PRESETS:</span>
+                <button class="preset-chip" data-curvepreset="silent">Silent Library</button>
+                <button class="preset-chip" data-curvepreset="balanced">Balanced Acoustic</button>
+                <button class="preset-chip" data-curvepreset="gaming">Aggressive Gaming</button>
+                <button class="preset-chip" data-curvepreset="cryo">Cryo Max</button>
+                <div class="hyst-inline">
+                  <label for="slider-hyst">HYSTERESIS</label>
+                  <input type="range" id="slider-hyst" class="aero-slider cyan mini" min="1" max="8" step="1" value="3" />
+                  <span class="mono" id="val-hyst">3°C</span>
+                </div>
+              </div>
+
+              <div class="curve-canvas-wrap">
+                <canvas id="fancurve-canvas"></canvas>
+              </div>
+              <div class="curve-points-bar mono" id="curve-points-readout">
+                Drag glowing nodes to sculpt curve · Live crosshair tracks current operating point
+              </div>
+            </article>
+
+            <!-- Direct Manual Override & Acoustic Control -->
+            <article class="panel panel-fan-manual">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span>DIRECT FAN OVERRIDE</span>
+                </div>
+                <span class="panel-meta mono" id="thermal-fan-state">AUTO</span>
+              </div>
+
+              <div class="pill-group four" id="thermal-fan-modes">
+                <button class="seg-btn active" data-fmode="auto">AUTO</button>
+                <button class="seg-btn" data-fmode="curve">CURVE</button>
+                <button class="seg-btn" data-fmode="manual">MANUAL</button>
+                <button class="seg-btn danger" data-fmode="turbo">TURBO</button>
+              </div>
+
+              <div class="manual-fan-live">
+                <div class="mf-box">
+                  <span class="mf-k">CPU AEROBLADE</span>
+                  <span class="mf-rpm mono" id="mf-cpu-rpm">0 RPM</span>
+                  <span class="mf-pwm mono" id="mf-cpu-pwm">0% PWM</span>
+                </div>
+                <div class="mf-box">
+                  <span class="mf-k">GPU AEROBLADE</span>
+                  <span class="mf-rpm mono" id="mf-gpu-rpm">0 RPM</span>
+                  <span class="mf-pwm mono" id="mf-gpu-pwm">0% PWM</span>
+                </div>
+              </div>
+
+              <div class="fader-stack">
+                <div class="fader-row">
+                  <div class="fader-head">
+                    <label for="slider-cpu-pwm">MANUAL CPU FAN PWM</label>
+                    <span class="fader-val mono" id="val-cpu-pwm">50%</span>
+                  </div>
+                  <input type="range" id="slider-cpu-pwm" class="aero-slider" min="0" max="100" step="1" value="50" />
+                </div>
+                <div class="fader-row">
+                  <div class="fader-head">
+                    <label for="slider-gpu-pwm">MANUAL GPU FAN PWM</label>
+                    <span class="fader-val mono" id="val-gpu-pwm">50%</span>
+                  </div>
+                  <input type="range" id="slider-gpu-pwm" class="aero-slider cyan" min="0" max="100" step="1" value="50" />
+                </div>
+              </div>
+
+              <button class="action-btn primary full" id="btn-apply-manual-pwm">ENGAGE MANUAL PWM</button>
+
+              <div class="safety-callout">
+                <span class="safety-dot"></span>
+                <span>THERMAL INTERLOCK: Emergency 100% fan override automatically engages above 95°C regardless of curve or manual PWM.</span>
+              </div>
+            </article>
+          </div>
+
+          <!-- Full Chassis Sensor Heatmap -->
+          <article class="panel panel-heatmap">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span class="accent-pip emerald"></span>
+                <span>FULL CHASSIS THERMAL SENSOR HEATMAP</span>
+              </div>
+              <span class="panel-meta mono" id="heatmap-count">-- SENSORS ACTIVE</span>
+            </div>
+            <div class="heatmap-grid" id="thermal-heatmap-grid"></div>
+          </article>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 4: CHROMA DECK (PHN16-73 RGB STUDIO)
+        ================================================================== -->
+        <section class="deck-view" id="view-chroma">
+          <!-- Interactive Physical Keyboard Visualizer -->
+          <article class="panel panel-keyboard">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span class="accent-pip"></span>
+                <span>PHN16-73 CHROMA DECK — 4-ZONE KEYBOARD &amp; PREDATOR CREST</span>
+              </div>
+              <div class="kb-zone-legend mono">
+                <span class="z-tag active" data-selectzone="0">Z1 LEFT</span>
+                <span class="z-tag" data-selectzone="1">Z2 CENTER</span>
+                <span class="z-tag" data-selectzone="2">Z3 RIGHT</span>
+                <span class="z-tag" data-selectzone="3">Z4 NUMPAD</span>
+              </div>
+            </div>
+            <div class="keyboard-stage">
+              <canvas id="chroma-keyboard-canvas"></canvas>
+            </div>
+          </article>
+
+          <div class="chroma-bottom-grid">
+            <!-- Effect Engine & Curated Palettes -->
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>ILLUMINATION ENGINE &amp; PALETTES</span>
+                </div>
+                <button class="action-btn primary" id="btn-apply-rgb">PUSH TO DECK</button>
+              </div>
+
+              <div class="rgb-modes-grid six" id="rgb-mode-pills">
+                <button class="seg-btn" data-rgbmode="static">STATIC</button>
+                <button class="seg-btn" data-rgbmode="breathing">BREATHING</button>
+                <button class="seg-btn" data-rgbmode="neon">NEON</button>
+                <button class="seg-btn active" data-rgbmode="wave">WAVE</button>
+                <button class="seg-btn" data-rgbmode="shifting">SHIFTING</button>
+                <button class="seg-btn" data-rgbmode="zoom">ZOOM</button>
+                <button class="seg-btn" data-rgbmode="meteor">METEOR</button>
+                <button class="seg-btn" data-rgbmode="twinkle">TWINKLE</button>
+                <button class="seg-btn" data-rgbmode="thermal">THERMAL</button>
+                <button class="seg-btn" data-rgbmode="load">CPU LOAD</button>
+                <button class="seg-btn danger" data-rgbmode="off">OFF</button>
+              </div>
+
+              <div class="rgb-sliders-grid">
+                <div class="fader-row compact">
+                  <div class="fader-head">
+                    <label for="slider-rgb-bright">LUMINANCE</label>
+                    <span class="fader-val mono" id="val-rgb-bright">85%</span>
+                  </div>
+                  <input type="range" id="slider-rgb-bright" class="aero-slider" min="0" max="100" step="1" value="85" />
+                </div>
+                <div class="fader-row compact">
+                  <div class="fader-head">
+                    <label for="slider-rgb-speed">WAVE VELOCITY</label>
+                    <span class="fader-val mono" id="val-rgb-speed">5 / 9</span>
+                  </div>
+                  <input type="range" id="slider-rgb-speed" class="aero-slider cyan" min="1" max="9" step="1" value="5" />
+                </div>
+              </div>
+
+              <div class="rgb-subrow">
+                <div class="policy-group inline">
+                  <span class="policy-label">FLOW DIRECTION</span>
+                  <div class="pill-group small" id="rgb-dir-pills">
+                    <button class="seg-btn" data-rgbdir="left">← LEFT</button>
+                    <button class="seg-btn active" data-rgbdir="right">RIGHT →</button>
+                  </div>
+                </div>
+                <div class="policy-group inline">
+                  <span class="policy-label">REACTIVE SENSOR</span>
+                  <div class="pill-group small" id="rgb-reactive-pills">
+                    <button class="seg-btn active" data-react="none">NONE</button>
+                    <button class="seg-btn" data-react="cpu_temp">CPU °C</button>
+                    <button class="seg-btn" data-react="gpu_temp">GPU °C</button>
+                    <button class="seg-btn" data-react="cpu_load">LOAD</button>
+                  </div>
+                </div>
+              </div>
+
+              <div class="palette-strip">
+                <span class="policy-label">SIGNATURE PALETTES</span>
+                <div class="swatch-row" id="rgb-swatches">
+                  <button class="palette-btn" data-colors="#FF5A1F,#FFB800,#00E5FF,#FF5A1F">
+                    <span class="sw-bar" style="background:linear-gradient(90deg,#FF5A1F,#FFB800,#00E5FF,#FF5A1F)"></span>
+                    <span>Helion Core</span>
+                  </button>
+                  <button class="palette-btn" data-colors="#00E5FF,#0088FF,#10E88A,#00E5FF">
+                    <span class="sw-bar" style="background:linear-gradient(90deg,#00E5FF,#0088FF,#10E88A,#00E5FF)"></span>
+                    <span>Cryo Lab</span>
+                  </button>
+                  <button class="palette-btn" data-colors="#FF1E56,#FF5A1F,#FFB800,#FF1E56">
+                    <span class="sw-bar" style="background:linear-gradient(90deg,#FF1E56,#FF5A1F,#FFB800,#FF1E56)"></span>
+                    <span>Solar Flare</span>
+                  </button>
+                  <button class="palette-btn" data-colors="#FF007A,#A855F7,#00E5FF,#7C3AED">
+                    <span class="sw-bar" style="background:linear-gradient(90deg,#FF007A,#A855F7,#00E5FF,#7C3AED)"></span>
+                    <span>Cyber Neon</span>
+                  </button>
+                  <button class="palette-btn" data-colors="#E2E8F0,#94A3B8,#38BDF8,#E2E8F0">
+                    <span class="sw-bar" style="background:linear-gradient(90deg,#E2E8F0,#94A3B8,#38BDF8,#E2E8F0)"></span>
+                    <span>Titanium White</span>
+                  </button>
+                </div>
+              </div>
+            </article>
+
+            <!-- 4-Zone Color Matrix & HID Status -->
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span>4-ZONE COLOR MATRIX &amp; HID BUS</span>
+                </div>
+                <button class="action-btn" id="btn-rgb-sync-all">SYNC ALL TO ACTIVE</button>
+              </div>
+
+              <div class="zone-editors-grid" id="zone-editors-grid">
+                <div class="zone-card active" data-zone-idx="0">
+                  <div class="zone-top"><span class="mono">ZONE 01</span><span>WASD / LEFT</span></div>
+                  <div class="zone-controls">
+                    <input type="color" class="zone-color-input" data-zone-color="0" value="#FF5A1F" />
+                    <input type="text" class="zone-hex-input mono" data-zone-hex="0" value="#FF5A1F" maxlength="7" />
+                  </div>
+                </div>
+                <div class="zone-card" data-zone-idx="1">
+                  <div class="zone-top"><span class="mono">ZONE 02</span><span>CENTER MAIN</span></div>
+                  <div class="zone-controls">
+                    <input type="color" class="zone-color-input" data-zone-color="1" value="#FFB800" />
+                    <input type="text" class="zone-hex-input mono" data-zone-hex="1" value="#FFB800" maxlength="7" />
+                  </div>
+                </div>
+                <div class="zone-card" data-zone-idx="2">
+                  <div class="zone-top"><span class="mono">ZONE 03</span><span>ARROWS / RIGHT</span></div>
+                  <div class="zone-controls">
+                    <input type="color" class="zone-color-input" data-zone-color="2" value="#00E5FF" />
+                    <input type="text" class="zone-hex-input mono" data-zone-hex="2" value="#00E5FF" maxlength="7" />
+                  </div>
+                </div>
+                <div class="zone-card" data-zone-idx="3">
+                  <div class="zone-top"><span class="mono">ZONE 04</span><span>NUMPAD / CREST</span></div>
+                  <div class="zone-controls">
+                    <input type="color" class="zone-color-input" data-zone-color="3" value="#FF5A1F" />
+                    <input type="text" class="zone-hex-input mono" data-zone-hex="3" value="#FF5A1F" maxlength="7" />
+                  </div>
+                </div>
+              </div>
+
+              <div class="hid-status-box">
+                <div class="hid-head">
+                  <span class="policy-label">ENEK5130 (0CF2:5130) 3-TARGET I2C-HID CONTROLLER</span>
+                  <span class="mono" id="rgb-backend-badge">ENEK5130 HID</span>
+                </div>
+                <div class="rgb-targets-strip mono" id="rgb-targets-strip"></div>
+                <div class="hid-list mono" id="rgb-hid-list"></div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 5: HARDWARE FORGE ("UNLIMITED ACCESS" LAB)
+        ================================================================== -->
+        <section class="deck-view" id="view-forge">
+          <div class="forge-top-grid">
+            <!-- Driver & Kernel Status Center -->
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip emerald"></span>
+                  <span>KERNEL DRIVER &amp; PRIVILEGE CENTER</span>
+                </div>
+                <button class="action-btn" id="btn-refresh-lab">RESCAN BUS</button>
+              </div>
+              <div class="driver-summary-grid" id="forge-driver-summary">
+                <div class="ds-cell">
+                  <span class="ds-k">ACTIVE BACKEND</span>
+                  <span class="ds-v mono" id="forge-backend">--</span>
+                </div>
+                <div class="ds-cell">
+                  <span class="ds-k">HELION_EC MODULE</span>
+                  <span class="ds-v mono" id="forge-mod-loaded">--</span>
+                </div>
+                <div class="ds-cell">
+                  <span class="ds-k">SECURE BOOT</span>
+                  <span class="ds-v mono" id="forge-sb">--</span>
+                </div>
+                <div class="ds-cell">
+                  <span class="ds-k">PRIVILEGE</span>
+                  <span class="ds-v mono" id="forge-priv">--</span>
+                </div>
+              </div>
+
+              <div class="feature-chips" id="forge-feature-chips"></div>
+
+              <div class="install-box">
+                <div class="install-head">
+                  <span>FEDORA 45 DKMS + SECURE BOOT MOK SETUP</span>
+                  <button class="mini-copy-btn" id="btn-copy-install">COPY CMD</button>
+                </div>
+                <code class="install-cmd mono" id="forge-install-cmd">sudo ./packaging/install-fedora.sh</code>
+              </div>
+            </article>
+
+            <!-- Profile Preset Vault -->
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span>PROFILE PRESET VAULT</span>
+                </div>
+                <span class="panel-meta mono" id="vault-count">0 PROFILES</span>
+              </div>
+
+              <div class="vault-save-row">
+                <input type="text" id="input-profile-name" class="aero-input" placeholder="New profile name (e.g. Night Stealth)..." />
+                <button class="action-btn primary" id="btn-save-profile">SAVE CURRENT</button>
+              </div>
+
+              <div class="vault-list" id="vault-profile-list"></div>
+            </article>
+          </div>
+
+          <!-- WMI GUID & Hardware Bus Matrix -->
+          <article class="panel panel-lab-table">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span class="accent-pip cyan"></span>
+                <span>ACPI WMI GUID, HIDRAW &amp; PCIe TOPOLOGY MATRIX</span>
+              </div>
+              <div class="lab-controls">
+                <div class="pill-group small" id="lab-tab-pills">
+                  <button class="seg-btn active" data-labtab="wmi">WMI GUIDs</button>
+                  <button class="seg-btn" data-labtab="hid">HIDraw</button>
+                  <button class="seg-btn" data-labtab="pcie">PCIe Tree</button>
+                  <button class="seg-btn" data-labtab="cooling">Cooling &amp; RAPL</button>
+                </div>
+                <input type="search" id="lab-search-input" class="aero-input search" placeholder="Filter GUID, vendor, driver..." />
+              </div>
+            </div>
+            <div class="lab-table-wrap">
+              <table class="lab-table mono">
+                <thead id="lab-table-head"></thead>
+                <tbody id="lab-table-body"></tbody>
+              </table>
+            </div>
+          </article>
+
+          <!-- Guarded Raw WMI / Hardware Command Console -->
+          <article class="panel panel-wmi-console">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span class="accent-pip danger"></span>
+                <span>GUARDED RAW WMI COMMAND CONSOLE (7A4DDFE7... GAMING v4)</span>
+              </div>
+              <div class="wmi-header-actions">
+                <label class="arm-interlock">
+                  <input type="checkbox" id="wmi-arm-checkbox" />
+                  <span class="arm-pill">SAFETY INTERLOCK: <strong id="wmi-arm-label">SAFE</strong></span>
+                </label>
+                <button class="action-btn" id="btn-export-snapshot">EXPORT DIAGNOSTIC JSON</button>
+              </div>
+            </div>
+
+            <div class="wmi-console-row">
+              <div class="wmi-field">
+                <label for="wmi-method-input">METHOD ID (HEX)</label>
+                <input type="text" id="wmi-method-input" class="aero-input mono" value="0x05" />
+              </div>
+              <div class="wmi-field">
+                <label for="wmi-arg-input">ARGUMENT PAYLOAD (HEX)</label>
+                <input type="text" id="wmi-arg-input" class="aero-input mono" value="0x00000001" />
+              </div>
+              <button class="action-btn danger" id="btn-exec-wmi" disabled>EXECUTE WMI QUERY</button>
+            </div>
+
+            <pre class="wmi-terminal mono" id="wmi-terminal-log">[HELION FORGE] Interlock SAFE. Arm interlock to execute raw ACPI WMI queries (requires helion_ec with enable_raw_wmi=1 for live EC access).</pre>
+          </article>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 5B: SYSTEM HUB (ALL-IN-ONE MISSION CONTROL)
+        ================================================================== -->
+        <section class="deck-view" id="view-system">
+          <!-- GAME BOOST Hero Banner -->
+          <article class="panel gameboost-hero" id="sys-gameboost-banner">
+            <div class="gb-left">
+              <div class="gb-title-row">
+                <span class="accent-pip"></span>
+                <span class="gb-title">GAME BOOST MISSION MODE</span>
+                <span class="gate-badge mono" id="sys-gb-badge">STANDBY</span>
+              </div>
+              <div class="gb-sub" id="sys-gb-tweaks">
+                One-click esports boost: engages EC Performance/Turbo, Intel HWP EPP Performance &amp; Dynamic Boost (restores prior profile on disengage).
+              </div>
+            </div>
+            <div class="gb-right">
+              <button class="action-btn primary gb-engage-btn" id="btn-sys-gameboost">ENGAGE GAME BOOST</button>
+            </div>
+          </article>
+
+          <!-- Display & PipeWire Audio Command Bar -->
+          <div class="sys-cmd-grid">
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>DISPLAY BRIGHTNESS &amp; REFRESH RATE</span>
+                </div>
+                <span class="panel-meta mono" id="sys-disp-connector">eDP-1</span>
+              </div>
+              <div class="fader-row compact">
+                <div class="fader-head">
+                  <label for="sys-brightness-slider">PANEL BACKLIGHT</label>
+                  <span class="fader-val mono" id="val-sys-brightness">78%</span>
+                </div>
+                <input type="range" id="sys-brightness-slider" class="aero-slider cyan" min="1" max="100" step="1" value="78" />
+              </div>
+              <div class="sys-hz-row">
+                <span class="policy-label">REFRESH RATE</span>
+                <div class="pill-group small" id="sys-hz-pills">
+                  <button class="seg-btn active" data-hz="240">240 Hz</button>
+                  <button class="seg-btn" data-hz="60">60 Hz</button>
+                </div>
+              </div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip emerald"></span>
+                  <span>PIPEWIRE AUDIO COMMAND</span>
+                </div>
+                <div class="sys-audio-btns">
+                  <button class="action-btn mini-btn" id="btn-sys-mute">MUTE</button>
+                  <button class="action-btn mini-btn" id="btn-sys-mic-mute">MIC</button>
+                </div>
+              </div>
+              <div class="fader-row compact">
+                <div class="fader-head">
+                  <label for="sys-vol-slider">MASTER OUTPUT VOLUME (0–150%)</label>
+                  <span class="fader-val mono" id="val-sys-vol">68%</span>
+                </div>
+                <input type="range" id="sys-vol-slider" class="aero-slider" min="0" max="150" step="2" value="68" />
+              </div>
+              <div class="sys-sink-row">
+                <span class="policy-label">OUTPUT SINK</span>
+                <select id="sys-audio-sink" class="aero-select compact-sel"></select>
+              </div>
+            </article>
+          </div>
+
+          <!-- Storage SMART, Network I/O & Battery ETA Row -->
+          <div class="sys-vitals-grid">
+            <article class="panel sys-smart-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span>NVMe SMART HEALTH &amp; LIVE I/O</span>
+                </div>
+                <span class="panel-meta mono">PCIE GEN4</span>
+              </div>
+              <div class="nvme-smart-cards" id="sys-nvme-list"></div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>NETWORK I/O</span>
+                </div>
+                <span class="panel-meta mono" id="sys-net-iface">NIC</span>
+              </div>
+              <div class="sys-net-metrics mono">
+                <div><span>RX DOWN</span><strong id="sys-net-rx" style="color:var(--cyan)">0.00 MB/s</strong></div>
+                <div><span>TX UP</span><strong id="sys-net-tx" style="color:var(--amber)">0.00 MB/s</strong></div>
+              </div>
+            </article>
+
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip emerald"></span>
+                  <span>BATTERY ETA</span>
+                </div>
+                <span class="panel-meta mono" id="sys-bat-pct-badge">80%</span>
+              </div>
+              <div class="sys-eta-main mono" id="sys-bat-eta-val">AC Plugged</div>
+              <div class="sys-eta-sub mono" id="sys-bat-eta-sub">80% Battery Guard active</div>
+            </article>
+          </div>
+
+          <!-- Live Process & P-Core Affinity Manager -->
+          <article class="panel sys-proc-panel">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span class="accent-pip"></span>
+                <span>LIVE PROCESS &amp; P-CORE AFFINITY MANAGER</span>
+              </div>
+              <div class="lab-controls">
+                <input type="search" id="sys-proc-search" class="aero-input search" placeholder="Filter process name or PID..." />
+                <button class="action-btn mini-btn" id="btn-sys-refresh">REFRESH</button>
+              </div>
+            </div>
+            <div class="lab-table-wrap sys-proc-wrap">
+              <table class="lab-table mono">
+                <thead>
+                  <tr>
+                    <th>PID</th>
+                    <th>PROCESS</th>
+                    <th>CPU %</th>
+                    <th>RAM MB</th>
+                    <th>NICE</th>
+                    <th>AFFINITY</th>
+                    <th>ACTIONS</th>
+                  </tr>
+                </thead>
+                <tbody id="sys-proc-tbody"></tbody>
+              </table>
+            </div>
+          </article>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 6: DRIVERS (DRIVER & KERNEL STACK MANAGER)
+        ================================================================== -->
+        <section class="deck-view" id="view-drivers">
+          <div class="drivers-top-grid">
+            <!-- GPU Driver Stack Manager -->
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip emerald"></span>
+                  <span data-i18n="drivers.gpu">GPU DRIVER STACK MANAGER</span>
+                </div>
+                <button class="action-btn mini-btn" id="btn-drivers-refresh">RESCAN STACK</button>
+              </div>
+
+              <div class="drv-active-banner">
+                <div class="drv-active-main">
+                  <span class="drv-k">ACTIVE GPU DRIVER</span>
+                  <span class="drv-v mono" id="drv-gpu-active-name">Probing...</span>
+                </div>
+                <div class="drv-pills-row mono">
+                  <span class="gate-badge" id="drv-pill-cuda">CUDA: --</span>
+                  <span class="gate-badge" id="drv-pill-nvml">NVML: --</span>
+                  <span class="gate-badge" id="drv-pill-rpmf">RPM FUSION: --</span>
+                  <span class="gate-badge" id="drv-pill-rtd3">RTD3: --</span>
+                </div>
+              </div>
+
+              <div class="drv-cards-grid" id="drv-gpu-cards">
+                <button type="button" class="drv-action-card" data-drvjob="install_nvidia_open" data-confirm="true">
+                  <div class="dac-head">
+                    <span>NVIDIA Official Open</span>
+                    <span class="dac-tag rec">RECOMMENDED</span>
+                  </div>
+                  <div class="dac-sub mono">akmod-nvidia-open · RTX 5070 Ti Blackwell MIT/GPL</div>
+                </button>
+
+                <button type="button" class="drv-action-card" data-drvjob="install_nvidia_proprietary" data-confirm="true">
+                  <div class="dac-head">
+                    <span>NVIDIA Proprietary</span>
+                    <span class="dac-tag">AKMOD</span>
+                  </div>
+                  <div class="dac-sub mono">akmod-nvidia · Closed-source kernel module</div>
+                </button>
+
+                <button type="button" class="drv-action-card" data-drvjob="switch_nouveau" data-confirm="true">
+                  <div class="dac-head">
+                    <span>Open-Source Nouveau</span>
+                    <span class="dac-tag warn">FALLBACK</span>
+                  </div>
+                  <div class="dac-sub mono">In-tree Linux DRM driver (disables NVML OC/CUDA)</div>
+                </button>
+
+                <button type="button" class="drv-action-card" data-drvjob="install_cuda" data-confirm="false">
+                  <div class="dac-head">
+                    <span>CUDA / Compute Runtime</span>
+                    <span class="dac-tag cyan">COMPUTE</span>
+                  </div>
+                  <div class="dac-sub mono">xorg-x11-drv-nvidia-cuda · Enables Auto-OC FMA scan</div>
+                </button>
+              </div>
+
+              <div class="drv-confirm-bar hidden" id="drv-confirm-bar">
+                <span id="drv-confirm-text">Confirm driver switch? This invokes dnf / akmods and requires a reboot.</span>
+                <div class="drv-confirm-btns">
+                  <button class="action-btn danger mini-btn" id="btn-drv-confirm-yes">CONFIRM &amp; RUN</button>
+                  <button class="action-btn mini-btn" id="btn-drv-confirm-no">CANCEL</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- HELION EC & Kernel Stack -->
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span data-i18n="drivers.ec">HELION EC &amp; KERNEL STACK</span>
+                </div>
+                <span class="panel-meta mono" id="drv-ec-ver-badge">helion_ec</span>
+              </div>
+
+              <div class="driver-summary-grid">
+                <div class="ds-cell">
+                  <span class="ds-k">HELION_EC</span>
+                  <span class="ds-v mono" id="drv-ec-loaded">--</span>
+                </div>
+                <div class="ds-cell">
+                  <span class="ds-k">MOK SECURE BOOT</span>
+                  <span class="ds-v mono" id="drv-ec-mok">--</span>
+                </div>
+                <div class="ds-cell">
+                  <span class="ds-k">HELIOND DAEMON</span>
+                  <span class="ds-v mono" id="drv-ec-daemon">--</span>
+                </div>
+                <div class="ds-cell">
+                  <span class="ds-k">UDEV / HIDRAW</span>
+                  <span class="ds-v mono" id="drv-ec-udev">--</span>
+                </div>
+              </div>
+
+              <div class="drv-dkms-box mono" id="drv-dkms-list">DKMS: Probing installed kernels...</div>
+
+              <div class="drv-sys-list" id="drv-sys-list"></div>
+
+              <div class="drv-ec-actions">
+                <button class="action-btn primary mini-btn" data-ecjob="rebuild_helion_ec">REBUILD HELION_EC</button>
+                <button class="action-btn mini-btn" data-ecjob="reload_helion_ec">RELOAD MODULE</button>
+                <button class="action-btn cyan-btn mini-btn" data-ecjob="reload_udev">RELOAD UDEV RULES</button>
+              </div>
+            </article>
+          </div>
+
+          <!-- UEFI Secure Boot & MOK Manager Visual Guide -->
+          <article class="panel mok-guide-panel">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span class="accent-pip"></span>
+                <span>UEFI SECURE BOOT &amp; MOK MANAGER VISUAL GUIDE</span>
+                <button type="button" class="help-tip" data-tip="Fedora Secure Boot requires kernel modules (helion_ec, akmod-nvidia-open) to be signed with an enrolled Machine Owner Key (MOK).">?</button>
+              </div>
+              <span class="panel-meta mono" id="mok-header-state">SECURE BOOT // MOK</span>
+            </div>
+
+            <div class="mok-guide-grid">
+              <!-- Left: Live MOK Telemetry & 1-Click Enrollment -->
+              <div class="mok-left-col">
+                <div class="mok-badges-row mono">
+                  <span class="gate-badge" id="mok-sb-badge">SECURE BOOT: --</span>
+                  <span class="gate-badge" id="mok-dkms-badge">DKMS KEY: --</span>
+                </div>
+                <div class="mok-keys-list mono" id="mok-keys-list">
+                  Enrolled keys: probing mokutil...
+                </div>
+                <div class="mok-enroll-strip">
+                  <div class="mok-enroll-info">
+                    <span class="policy-label">QUEUE DKMS MOK KEY ENROLLMENT</span>
+                    <span class="sw-desc">Set a simple one-time enrollment code (6–20 alphanumeric chars) for the blue UEFI screen on next reboot:</span>
+                  </div>
+                  <div class="mok-enroll-row">
+                    <input type="text" id="mok-code-input" class="aero-input mono" value="helion123" maxlength="20" placeholder="One-time MOK code" />
+                    <button class="action-btn primary mini-btn" id="btn-mok-queue">QUEUE MOK KEY</button>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Right: Stylized Blue UEFI MOK Manager Mockup + 5 Clear Steps -->
+              <div class="mok-right-col">
+                <div class="uefi-mockup mono" aria-label="Blue UEFI MOK Manager Screen Illustration">
+                  <div class="uefi-title">Shim UEFI key management</div>
+                  <div class="uefi-box">
+                    <div class="uefi-opt">Continue boot</div>
+                    <div class="uefi-opt selected">&gt; Enroll MOK</div>
+                    <div class="uefi-opt">Enroll key from disk</div>
+                    <div class="uefi-opt">Enroll hash from disk</div>
+                  </div>
+                  <div class="uefi-foot">↑↓ Select · Enter Confirm</div>
+                </div>
+                <ol class="mok-steps">
+                  <li><strong>Press any key</strong> within 10s when the blue <em>Perform MOK management</em> screen appears on reboot.</li>
+                  <li>Select <strong>Enroll MOK</strong> using arrow keys and press Enter.</li>
+                  <li>Choose <strong>Continue</strong> → select <strong>Yes</strong> to confirm key enrollment.</li>
+                  <li>Type your <strong>one-time MOK code</strong> (e.g. <code>helion123</code> — <em>NOT</em> your Fedora login password).</li>
+                  <li>Select <strong>Reboot</strong> — signed <code>helion_ec</code> &amp; <code>nvidia-open</code> modules load automatically!</li>
+                </ol>
+              </div>
+            </div>
+          </article>
+
+          <!-- Automated Installation Console -->
+          <article class="panel drv-console-panel">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span class="accent-pip cyan"></span>
+                <span data-i18n="drivers.console">AUTOMATED INSTALLATION CONSOLE</span>
+              </div>
+              <div class="drv-console-head-right">
+                <span class="gate-badge mono" id="drv-job-status-badge">IDLE</span>
+                <span class="gate-badge err mono hidden" id="drv-reboot-badge">REBOOT / MOK REQUIRED</span>
+                <button class="action-btn danger mini-btn" id="btn-drv-job-cancel" disabled>CANCEL</button>
+              </div>
+            </div>
+
+            <div class="scan-progress-track">
+              <i id="drv-job-progress" style="width:0%"></i>
+            </div>
+
+            <pre class="wmi-terminal mono drv-console-log" id="drv-console-log">[HELION DRIVERS] Ready. Choose a GPU driver package or HELION EC maintenance task above to stream live Fedora 45 DNF/DKMS/AKMOD output.</pre>
+          </article>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 7: SETTINGS (3 STRUCTURAL SKINS, 4 COLOR PALETTES, 10 LANGUAGES, TRAY)
+        ================================================================== -->
+        <section class="deck-view" id="view-settings">
+          <!-- 3-Card Structural UI Skin Gallery + 4-Card Color Theme Gallery -->
+          <div class="skin-theme-top-grid">
+            <article class="panel theme-gallery-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>UI LAYOUT / SKIN (3 STRUCTURAL LAYOUTS)</span>
+                </div>
+                <span class="panel-meta mono" id="settings-active-skin-meta">AEROSPACE (DEFAULT)</span>
+              </div>
+              <div class="skin-gallery-grid" id="skin-gallery-grid">
+                <button type="button" class="theme-card active" data-setskin="aerospace">
+                  <div class="tc-top"><span>HELION Aerospace</span><span class="tc-badge">DEFAULT</span></div>
+                  <div class="skin-wireframe wf-aero"><i></i><b></b></div>
+                  <span class="tc-desc">Vertical Left Instrument Rail · Machined Titanium Deck</span>
+                </button>
+
+                <button type="button" class="theme-card" data-setskin="afterburner">
+                  <div class="tc-top"><span>Cyber Rack // Afterburner</span><span class="tc-badge">RACK</span></div>
+                  <div class="skin-wireframe wf-ab"><i></i><b></b></div>
+                  <span class="tc-desc">Top Horizontal Rack Bar · Heavy Riveted Console Bezels</span>
+                </button>
+
+                <button type="button" class="theme-card" data-setskin="holo-hud">
+                  <div class="tc-top"><span>Stealth HUD // Glass</span><span class="tc-badge">DOCK</span></div>
+                  <div class="skin-wireframe wf-hud"><b></b><i></i></div>
+                  <span class="tc-desc">Floating Translucent Bottom Dock · Glass Reticle Cards</span>
+                </button>
+              </div>
+            </article>
+
+            <article class="panel theme-gallery-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip"></span>
+                  <span data-i18n="settings.themes">COCKPIT COLOR PALETTES</span>
+                </div>
+                <span class="panel-meta mono" id="settings-active-theme-meta">OBSIDIAN SOLAR (DEFAULT)</span>
+              </div>
+              <div class="theme-gallery-grid" id="theme-gallery-grid">
+                <button type="button" class="theme-card active" data-settheme="obsidian-solar">
+                  <div class="tc-top"><span>Obsidian Solar</span><span class="tc-badge">DEFAULT</span></div>
+                  <div class="tc-swatches">
+                    <i style="background:#07090C"></i><i style="background:#FF5A1F"></i><i style="background:#FFB800"></i><i style="background:#00E5FF"></i>
+                  </div>
+                  <span class="tc-desc">Obsidian-carbon · Solar Amber</span>
+                </button>
+
+                <button type="button" class="theme-card" data-settheme="cryo-valkyrie">
+                  <div class="tc-top"><span>Cryo Valkyrie</span><span class="tc-badge">GLACIAL</span></div>
+                  <div class="tc-swatches">
+                    <i style="background:#050912"></i><i style="background:#00F0FF"></i><i style="background:#3B82F6"></i><i style="background:#93C5FD"></i>
+                  </div>
+                  <span class="tc-desc">Abyssal slate · Glacial Cyan</span>
+                </button>
+
+                <button type="button" class="theme-card" data-settheme="emerald-matrix">
+                  <div class="tc-top"><span>Emerald Matrix</span><span class="tc-badge">TACTICAL</span></div>
+                  <div class="tc-swatches">
+                    <i style="background:#050B08"></i><i style="background:#00FF9D"></i><i style="background:#B8FF3B"></i><i style="background:#10B981"></i>
+                  </div>
+                  <span class="tc-desc">Graphite · Radar-Emerald</span>
+                </button>
+
+                <button type="button" class="theme-card" data-settheme="aether-ultraviolet">
+                  <div class="tc-top"><span>Aether UV</span><span class="tc-badge">PLASMA</span></div>
+                  <div class="tc-swatches">
+                    <i style="background:#080612"></i><i style="background:#B84DFF"></i><i style="background:#FF2E93"></i><i style="background:#00E5FF"></i>
+                  </div>
+                  <span class="tc-desc">Cosmic void · Plasma Violet</span>
+                </button>
+              </div>
+            </article>
+          </div>
+
+          <div class="settings-grid">
+            <!-- General, Language & Telemetry -->
+            <article class="panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span data-i18n="settings.general">INTERFACE, LANGUAGE &amp; TELEMETRY</span>
+                </div>
+                <button class="action-btn danger mini-btn" id="btn-settings-reset" data-i18n="settings.reset">RESET PREFERENCES</button>
+              </div>
+
+              <div class="settings-stack">
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <span class="sw-name" data-i18n="settings.lang">DISPLAY LANGUAGE</span>
+                    <span class="sw-desc">Instant zero-restart localization across 10 languages</span>
+                  </div>
+                  <select id="set-language" class="aero-select"></select>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <span class="sw-name" data-i18n="settings.poll">TELEMETRY POLL INTERVAL</span>
+                    <span class="sw-desc">Live sensor refresh cadence (lower = snappier, higher = lower CPU)</span>
+                  </div>
+                  <div class="pill-group small" id="set-poll-pills">
+                    <button class="seg-btn" data-pollms="500">500ms</button>
+                    <button class="seg-btn active" data-pollms="1000">1000ms</button>
+                    <button class="seg-btn" data-pollms="2000">2000ms</button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <span class="sw-name" data-i18n="settings.unit">TEMPERATURE UNIT</span>
+                    <span class="sw-desc">Applies live to Top Bar, Oscilloscope, Cards, Sliders &amp; Heatmap</span>
+                  </div>
+                  <div class="pill-group small" id="set-unit-pills">
+                    <button class="seg-btn active" data-tunit="C">°C Celsius</button>
+                    <button class="seg-btn" data-tunit="F">°F Fahrenheit</button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <span class="sw-name" data-i18n="settings.anim">ANIMATION QUALITY</span>
+                    <span class="sw-desc">AeroBlade rotor &amp; Chroma Deck canvas frame pacing</span>
+                  </div>
+                  <div class="pill-group small" id="set-anim-pills">
+                    <button class="seg-btn active" data-anim="smooth">60fps Smooth</button>
+                    <button class="seg-btn" data-anim="eco">30fps Eco</button>
+                    <button class="seg-btn" data-anim="reduced">Reduced</button>
+                  </div>
+                </div>
+
+                <div class="setting-row">
+                  <div class="setting-info">
+                    <span class="sw-name" data-i18n="settings.startup">DEFAULT STARTUP VIEW</span>
+                    <span class="sw-desc">Initial cockpit view loaded when launching HELION</span>
+                  </div>
+                  <select id="set-startup-view" class="aero-select">
+                    <option value="cockpit">Command Deck</option>
+                    <option value="silicon">Silicon &amp; Power</option>
+                    <option value="overclock">Overclocking Studio</option>
+                    <option value="thermal">Thermal &amp; Fans</option>
+                    <option value="chroma">Chroma RGB Deck</option>
+                    <option value="system">System Hub</option>
+                    <option value="drivers">Drivers &amp; Kernel</option>
+                    <option value="forge">Hardware Forge</option>
+                    <option value="manual">Operator Manual</option>
+                  </select>
+                </div>
+              </div>
+            </article>
+
+            <!-- Power Guard Behavior & About -->
+            <div class="settings-right-col">
+              <article class="panel">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip emerald"></span>
+                    <span data-i18n="settings.behavior">POWER GUARD &amp; RUNTIME BEHAVIOR</span>
+                  </div>
+                </div>
+
+                <div class="settings-stack">
+                  <div class="hw-switch-card">
+                    <div class="sw-info">
+                      <span class="sw-name">D3cold GPU Sleep Guard</span>
+                      <span class="sw-desc">Never wake suspended RTX 5070 Ti (0.0W RTD3 idle preservation)</span>
+                    </div>
+                    <button class="aero-toggle" id="set-toggle-sleepguard" role="switch" aria-checked="true">
+                      <span class="led"></span><span class="thumb"></span>
+                    </button>
+                  </div>
+
+                  <div class="hw-switch-card">
+                    <div class="sw-info">
+                      <span class="sw-name">Auto-Restore Profile on Boot</span>
+                      <span class="sw-desc">Re-apply saved thermal profile &amp; RAPL limits when heliond starts</span>
+                    </div>
+                    <button class="aero-toggle" id="set-toggle-autorestore" role="switch" aria-checked="true">
+                      <span class="led"></span><span class="thumb"></span>
+                    </button>
+                  </div>
+
+                  <div class="hw-switch-card">
+                    <div class="sw-info">
+                      <span class="sw-name">Toast Notifications</span>
+                      <span class="sw-desc">Display tactile HUD action feedback in bottom-right corner</span>
+                    </div>
+                    <button class="aero-toggle" id="set-toggle-toasts" role="switch" aria-checked="true">
+                      <span class="led"></span><span class="thumb"></span>
+                    </button>
+                  </div>
+
+                  <div class="hw-switch-card">
+                    <div class="sw-info">
+                      <span class="sw-name">Minimize to Tray on Close</span>
+                      <span class="sw-desc">Hide window to GNOME Top-Bar StatusNotifierItem tray instead of exiting</span>
+                    </div>
+                    <button class="aero-toggle" id="set-toggle-tray" role="switch" aria-checked="true">
+                      <span class="led"></span><span class="thumb"></span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+
+              <article class="panel about-panel">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip"></span>
+                    <span data-i18n="settings.about">ABOUT HELION // PHN16-73</span>
+                  </div>
+                  <span class="panel-meta mono">v1.1.0-PHN16-73</span>
+                </div>
+                <div class="about-grid mono">
+                  <div><span>CHASSIS</span><strong>Acer Predator Helios Neo 16 AI (PHN16-73)</strong></div>
+                  <div><span>MAINBOARD</span><strong>Macan_ARX · BIOS V1.28</strong></div>
+                  <div><span>SILICON</span><strong>Intel Core Ultra 9 275HX (8P + 16E)</strong></div>
+                  <div><span>GRAPHICS</span><strong>RTX 5070 Ti Mobile (GB205M) + Arrow Lake iGPU</strong></div>
+                  <div><span>STACK</span><strong>Fedora 45 · GTK4 + WebKit6 · helion_ec + NVML</strong></div>
+                </div>
+              </article>
+            </div>
+          </div>
+        </section>
+
+        <!-- ==================================================================
+             VIEW 8: BUILT-IN MANUAL, STEP-BY-STEP GUIDE & 275HX / RTX 5070 Ti PLAYBOOK
+        ================================================================== -->
+        <section class="deck-view" id="view-manual">
+          <div class="oc-header-strip">
+            <div class="oc-header-left">
+              <div class="oc-studio-title">
+                <span class="accent-pip cyan"></span>
+                <span>HELION OPERATOR MANUAL &amp; TUNING PLAYBOOK</span>
+              </div>
+              <div class="pill-group manual-subtabs" id="manual-subtabs" role="tablist">
+                <button class="seg-btn active" data-mtab="guide">STEP-BY-STEP BY TAB</button>
+                <button class="seg-btn" data-mtab="playbook">275HX + 5070 Ti PLAYBOOK</button>
+                <button class="seg-btn" data-mtab="recovery">TROUBLESHOOTING &amp; RECOVERY</button>
+              </div>
+            </div>
+            <div class="manual-search-wrap">
+              <input type="search" id="manual-search-input" class="aero-input search" placeholder="Search PL1, V/F curve, MOK, GDDR7..." />
+            </div>
+          </div>
+
+          <!-- SUB-TAB 1: STEP-BY-STEP BY TAB -->
+          <div class="manual-pane active" id="manual-pane-guide">
+            <div class="guide-tab-pills" id="guide-tab-pills">
+              <button class="seg-btn active" data-gtab="deck">DECK</button>
+              <button class="seg-btn" data-gtab="silicon">SILICON</button>
+              <button class="seg-btn" data-gtab="oc">OC</button>
+              <button class="seg-btn" data-gtab="thermal">THERMAL</button>
+              <button class="seg-btn" data-gtab="chroma">CHROMA</button>
+              <button class="seg-btn" data-gtab="system">SYSTEM</button>
+              <button class="seg-btn" data-gtab="drivers">DRIVERS</button>
+              <button class="seg-btn" data-gtab="forge">FORGE</button>
+              <button class="seg-btn" data-gtab="settings">SETTINGS</button>
+            </div>
+            <div class="guide-steps-grid" id="guide-steps-container"></div>
+          </div>
+
+          <!-- SUB-TAB 2: 275HX + RTX 5070 Ti COMMUNITY TUNING PLAYBOOK -->
+          <div class="manual-pane" id="manual-pane-playbook">
+            <div class="playbook-split-grid">
+              <!-- CPU Playbook Column -->
+              <article class="panel playbook-col">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip"></span>
+                    <span>INTEL CORE ULTRA 9 275HX — COMMUNITY TUNING PLAYBOOK</span>
+                  </div>
+                  <span class="panel-meta mono">ARROW LAKE-HX · 8P+16E</span>
+                </div>
+
+                <div class="playbook-notes">
+                  <p><strong>DLVR &amp; Thermal Behavior:</strong> 275HX uses per-core Digital Linear Voltage Regulators. Even with Secure Boot ON, <strong>PL1/PL2/PL4</strong> and hardware-native <strong>Intel DTT TCC Offset (85–90°C)</strong> eliminate 100°C thermal throttling in Cinebench R23/2024 without losing burst snap.</p>
+                  <p><strong>Favored Silicon &amp; Ratios:</strong> Cores <code>P01</code> &amp; <code>P05</code> (marked ★) are Intel Turbo Boost Max 3.0 <strong>5.4 GHz</strong> bins (others 5.3 GHz, E-cores 4.7 GHz). Capping P-cores to <code>5000–5100 MHz</code> drops sustained wattage by ~18W; exceeding 54x (<code>MSR 0x1AD</code>) or applying <strong>-40mV to -50mV FIVR undervolts</strong> (<code>MSR 0x150</code>) requires Secure Boot Disabled + unlocked BIOS.</p>
+                </div>
+
+                <div class="recipe-stack">
+                  <div class="recipe-card">
+                    <div class="rc-info">
+                      <div class="rc-head"><span>275HX Cool Daily &amp; Whisper</span><span class="mono rc-spec">PL1 65W · PL2 115W · TCC 85°C · P-Max 5.0G · Bal-Pwr</span></div>
+                      <p>Ideal for coding, browsing &amp; quiet fan curves with sub-80°C peak thermals.</p>
+                    </div>
+                    <button class="action-btn primary mini-btn" data-commpreset="275hx_cool_daily">APPLY THIS RECIPE</button>
+                  </div>
+
+                  <div class="recipe-card">
+                    <div class="rc-info">
+                      <div class="rc-head"><span>275HX Gaming Balanced Sweet-Spot</span><span class="mono rc-spec">PL1 95W · PL2 150W · PL4 291W · TCC 88°C · HWP ON</span></div>
+                      <p>Maximizes GPU thermal headroom in combined 140W RTX + CPU gaming loads.</p>
+                    </div>
+                    <button class="action-btn primary mini-btn" data-commpreset="275hx_gaming_balanced">APPLY THIS RECIPE</button>
+                  </div>
+
+                  <div class="recipe-card danger-border">
+                    <div class="rc-info">
+                      <div class="rc-head"><span>275HX Max All-Core Benchmark</span><span class="mono rc-spec">PL1 145W · PL2 190W · PL4 320W · TCC 95°C · Perf</span></div>
+                      <p>Unlocks sustained Cinebench / Blender rendering throughput (pair with Turbo fans).</p>
+                    </div>
+                    <button class="action-btn danger mini-btn" data-commpreset="275hx_max_bench">APPLY THIS RECIPE</button>
+                  </div>
+                </div>
+              </article>
+
+              <!-- GPU Playbook Column -->
+              <article class="panel playbook-col">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip cyan"></span>
+                    <span>NVIDIA RTX 5070 Ti MOBILE — BLACKWELL GB205M PLAYBOOK</span>
+                  </div>
+                  <span class="panel-meta mono">12GB GDDR7 · 140W TGP</span>
+                </div>
+
+                <div class="playbook-notes">
+                  <p><strong>GDDR7 &amp; Core Offsets:</strong> Blackwell 12GB GDDR7 routinely clocks <strong>+1500 to +2000 MHz</strong> (golden samples +2500/+3000 MHz—always verify FPS/TFLOPs rises, as GDDR7 ECC silently retries before crashing!). Simple core offsets land at <strong>+250 to +350 MHz</strong> on 140W TGP.</p>
+                  <p><strong>140W V/F Curve Undervolting:</strong> Flattening the curve at <strong>875mV @ 2650 MHz</strong> slashes power by ~25–30W at near-stock FPS; <strong>925mV @ 2820–2900 MHz</strong> beats stock by +10–14% under 140W power limit. Watch Blackwell's shared Xbar/SYS rail at transitions—use <em>Auto-Scan</em> to verify checksum stability.</p>
+                </div>
+
+                <div class="recipe-stack">
+                  <div class="recipe-card">
+                    <div class="rc-info">
+                      <div class="rc-head"><span>RTX 5070 Ti Cool Efficiency UV (875mV)</span><span class="mono rc-spec">875mV @ 2650 MHz Flatten · +1500 GDDR7 · 115W · 80°C</span></div>
+                      <p>Whisper-quiet 1440p/1600p gaming with ~10°C cooler GPU &amp; zero power-limit bouncing.</p>
+                    </div>
+                    <button class="action-btn cyan-btn mini-btn" data-commpreset="rtx_uv_875">APPLY THIS RECIPE</button>
+                  </div>
+
+                  <div class="recipe-card">
+                    <div class="rc-info">
+                      <div class="rc-head"><span>RTX 5070 Ti Balanced UV+OC (925mV)</span><span class="mono rc-spec">925mV @ 2820 MHz Flatten · +2000 GDDR7 · 140W · 83°C</span></div>
+                      <p>Community gold-standard 140W gaming curve: higher sustained clocks &amp; flatter frame times.</p>
+                    </div>
+                    <button class="action-btn cyan-btn mini-btn" data-commpreset="rtx_uv_925">APPLY THIS RECIPE</button>
+                  </div>
+
+                  <div class="recipe-card danger-border">
+                    <div class="rc-info">
+                      <div class="rc-head"><span>RTX 5070 Ti Max Benchmark OC</span><span class="mono rc-spec">+275 MHz Core · +2000 GDDR7 · 140W TGP · 86°C Cap</span></div>
+                      <p>Full 140W Blackwell boost ceiling for 3D benchmarks &amp; peak FPS runs.</p>
+                    </div>
+                    <button class="action-btn danger mini-btn" data-commpreset="rtx_max_oc">APPLY THIS RECIPE</button>
+                  </div>
+                </div>
+              </article>
+            </div>
+          </div>
+
+          <!-- SUB-TAB 3: TROUBLESHOOTING & RECOVERY -->
+          <div class="manual-pane" id="manual-pane-recovery">
+            <div class="manual-cards-grid" id="manual-cards-grid">
+              <article class="panel manual-card" data-msearch="reset stock recovery crash unstable oc">
+                <div class="mc-tag mono">RECOVERY 01 // INSTANT STOCK RESTORE</div>
+                <h3>One-Click Safe Recovery</h3>
+                <p>Click <strong>RESET ALL TO STOCK</strong> in Overclocking Studio or run <code>./helion ctl oc reset</code> to immediately clear GPU V/F offsets, clock locks, per-core caps, and restore factory RAPL limits. MSR voltage/ratio writes are NEVER auto-applied on boot unless explicitly verified.</p>
+              </article>
+              <article class="panel manual-card" data-msearch="secure boot mok enrollment dkms helion_ec nvidia open">
+                <div class="mc-tag mono">RECOVERY 02 // SECURE BOOT &amp; MOK</div>
+                <h3>Kernel Module Trust on Fedora 45</h3>
+                <p>If <code>helion_ec</code> or <code>nvidia-open</code> fails to load after a kernel update, open <strong>DRIVERS</strong>, click <strong>REBUILD HELION_EC</strong>, or queue your DKMS MOK key with a simple code (e.g. <code>helion123</code>) and follow the 5-step blue UEFI MOK Manager guide on reboot.</p>
+              </article>
+              <article class="panel manual-card" data-msearch="doctor diagnostic cli helionctl health check">
+                <div class="mc-tag mono">RECOVERY 03 // LIVE HARDWARE DIAGNOSTICS</div>
+                <h3>HELION Doctor &amp; Diagnostic Bundle</h3>
+                <p>Run <code>./helion doctor</code> in a terminal for a full pass/fail audit of <code>helion_ec</code>, <code>ENEK5130</code> HIDraw permissions, NVML, RAPL, and RTD3 D3cold status, or export a complete JSON snapshot in <strong>FORGE → Export Diagnostic JSON</strong>.</p>
+              </article>
+              <article class="panel manual-card" data-msearch="checklist safe oc testing cuda auto scan dmesg xid mce">
+                <div class="mc-tag mono">RECOVERY 04 // SAFE OC TESTING CHECKLIST</div>
+                <h3>How to Validate Overclocks Safely</h3>
+                <p>1) Start with <strong>OC → Auto-Scan</strong> using a 85°C Thermal Guard. 2) Watch for GDDR7 score regression (ECC silently retries above +2000 MHz). 3) Verify zero <code>NVRM: Xid</code> or CPU MCE entries in <code>dmesg</code> before saving a permanent profile in <strong>FORGE</strong>.</p>
+              </article>
+            </div>
+          </div>
+        </section>
+
+      </main>
+    </div>
+  </div>
+
+  <!-- FLOATING VIEWPORT-CLAMPED TOOLTIP -->
+  <div id="helion-tooltip" class="helion-tooltip" role="tooltip"></div>
+
+  <!-- TOAST NOTIFICATION STACK -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="i18n.js"></script>
+  <script src="components/turbines.js"></script>
+  <script src="components/oscilloscope.js"></script>
+  <script src="components/silicon.js"></script>
+  <script src="components/fancurve.js"></script>
+  <script src="components/keyboard.js"></script>
+  <script src="components/ocscanner.js"></script>
+  <script src="components/vfcurve.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

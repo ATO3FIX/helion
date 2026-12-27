@@ -1,0 +1,187 @@
+#!/usr/bin/env python3
+"""HELION — Top-Level Launcher & Unified CLI for Acer Predator Helios Neo 16 AI (PHN16-73).
+
+Usage:
+  helion                       Launch native GTK4 + WebKitGTK 6.0 Cockpit UI
+  helion ui [args...]          Launch UI with optional flags (--view, --mock, --screenshot)
+  helion serve [--port PORT]   Serve Web Cockpit + Live Hardware API on 127.0.0.1
+  helion daemon [args...]      Run the headless heliond HTTP + Unix socket daemon
+  helion ctl <args...>         Forward command to helionctl CLI
+  helion doctor                Run hardware, kernel driver, HID & RAPL diagnostics
+  helion install-driver [...]  Build, MOK-sign (Secure Boot), and install helion_ec + systemd
+  helion test [args...]        Run the automated HELION integration & contract test suite
+"""
+
+from __future__ import annotations
+
+import os
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from typing import List
+
+REPO_ROOT = Path(__file__).resolve().parent
+UI_ENTRY = REPO_ROOT / "ui" / "helion_ui.py"
+DAEMON_DIR = REPO_ROOT / "daemon"
+HELIONCTL = DAEMON_DIR / "helionctl"
+INSTALLER = REPO_ROOT / "packaging" / "install-fedora.sh"
+TESTS_DIR = REPO_ROOT / "tests"
+VERSION = "1.0.0"
+
+HELP_TEXT = f"""HELION v{VERSION} — Hardware Command Suite for Acer Predator Helios Neo 16 AI (PHN16-73)
+
+Usage:
+  helion [ui-flags...]              Launch native GTK4 + WebKitGTK 6.0 Cockpit
+  helion serve [--port PORT]        Serve local Web Cockpit + REST API (default port 8420)
+  helion daemon [serve-args...]     Run headless heliond HTTP + Unix socket daemon
+  helion ctl <subcommand> [...]     Run helionctl CLI (status, telemetry, profile, fan, rgb, lab...)
+  helion doctor                     Inspect DMI, 24-core topology, WMI GUIDs, HIDraw, RAPL & driver
+  helion install-driver [flags...]  Run Fedora 45 DKMS + Secure Boot MOK + systemd installer
+  helion test [-v]                  Run automated cross-module contract & live hardware tests
+  helion --version | --help         Show version or this help message
+
+UI Flags (with 'helion' or 'helion ui'):
+  --view <cockpit|silicon|thermal|chroma|forge>   Open directly on a specific deck view
+  --mock                                          Force simulated PHN16-73 telemetry backend
+  --screenshot <out.png> [--width W --height H]   Render and capture a PNG screenshot
+
+Examples:
+  helion
+  helion serve --port 8420
+  helion doctor
+  helion ctl status
+  helion ctl telemetry --json
+  helion install-driver
+  helion test
+"""
+
+
+def _with_daemon_env() -> dict[str, str]:
+    env = os.environ.copy()
+    existing = env.get("PYTHONPATH", "")
+    daemon_str = str(DAEMON_DIR)
+    if daemon_str not in existing.split(os.pathsep):
+        env["PYTHONPATH"] = f"{daemon_str}{os.pathsep}{existing}" if existing else daemon_str
+    return env
+
+
+def _exec_python(script: Path, args: List[str]) -> int:
+    if not script.is_file():
+        print(f"[helion] Error: missing entrypoint {script}", file=sys.stderr)
+        return 1
+    cmd = [sys.executable, str(script), *args]
+    return subprocess.call(cmd, env=_with_daemon_env())
+
+
+def _run_serve(rest: List[str]) -> int:
+    port = "8420"
+    extra: List[str] = []
+    i = 0
+    while i < len(rest):
+        tok = rest[i]
+        if tok in ("-p", "--port"):
+            if i + 1 >= len(rest):
+                print("[helion] Error: --port requires a port number", file=sys.stderr)
+                return 2
+            port = rest[i + 1]
+            i += 2
+        elif tok.startswith("--port="):
+            port = tok.split("=", 1)[1]
+            i += 1
+        elif tok.isdigit() and port == "8420":
+            port = tok
+            i += 1
+        else:
+            extra.append(tok)
+            i += 1
+    return _exec_python(UI_ENTRY, ["--serve", port, *extra])
+
+
+def _run_ctl(rest: List[str]) -> int:
+    if not rest:
+        rest = ["--help"]
+    if HELIONCTL.is_file():
+        return subprocess.call([sys.executable, str(HELIONCTL), *rest], env=_with_daemon_env())
+    return subprocess.call([sys.executable, "-m", "heliond.cli", *rest], env=_with_daemon_env())
+
+
+def _run_daemon(rest: List[str]) -> int:
+    if rest and rest[0] == "serve":
+        args = rest
+    else:
+        args = ["serve", *rest]
+    return subprocess.call([sys.executable, "-m", "heliond", *args], env=_with_daemon_env())
+
+
+def _run_install_driver(rest: List[str]) -> int:
+    if not INSTALLER.is_file():
+        print(f"[helion] Error: installer not found at {INSTALLER}", file=sys.stderr)
+        return 1
+    cmd = ["bash", str(INSTALLER), *rest]
+    if os.geteuid() != 0:
+        sudo = shutil.which("sudo")
+        if sudo:
+            print(f"[helion] Elevating privileges via sudo for {INSTALLER.name}...")
+            cmd = [sudo, *cmd]
+        else:
+            print("[helion] Error: root privileges required (sudo not found).", file=sys.stderr)
+            return 1
+    return subprocess.call(cmd)
+
+
+def _run_tests(rest: List[str]) -> int:
+    if not TESTS_DIR.is_dir():
+        print(f"[helion] Error: tests directory not found at {TESTS_DIR}", file=sys.stderr)
+        return 1
+    pytest_bin = shutil.which("pytest")
+    if pytest_bin and not any(a in rest for a in ("--unittest",)):
+        return subprocess.call([pytest_bin, str(TESTS_DIR), *rest], env=_with_daemon_env())
+    clean_args = [a for a in rest if a != "--unittest"]
+    cmd = [sys.executable, "-m", "unittest", "discover", "-s", str(TESTS_DIR), "-p", "test_*.py"]
+    if not any(a in clean_args for a in ("-v", "--verbose", "-q", "--quiet")):
+        cmd.append("-v")
+    cmd.extend(clean_args)
+    return subprocess.call(cmd, env=_with_daemon_env())
+
+
+def main(argv: List[str] | None = None) -> int:
+    args = sys.argv[1:] if argv is None else list(argv)
+
+    if not args:
+        return _exec_python(UI_ENTRY, [])
+
+    cmd = args[0]
+    rest = args[1:]
+
+    if cmd in ("-h", "--help", "help"):
+        print(HELP_TEXT, end="")
+        return 0
+    if cmd in ("-V", "--version", "version"):
+        print(f"HELION {VERSION} (Acer Predator PHN16-73 / Macan_ARX)")
+        return 0
+    if cmd == "ui":
+        return _exec_python(UI_ENTRY, rest)
+    if cmd == "serve":
+        return _run_serve(rest)
+    if cmd == "daemon":
+        return _run_daemon(rest)
+    if cmd == "ctl":
+        return _run_ctl(rest)
+    if cmd == "doctor":
+        return _run_ctl(["doctor", *rest])
+    if cmd in ("install-driver", "install"):
+        return _run_install_driver(rest)
+    if cmd in ("test", "tests"):
+        return _run_tests(rest)
+
+    # Pass flag-first invocations (e.g. ./helion --view silicon --mock) directly to UI
+    if cmd.startswith("-"):
+        return _exec_python(UI_ENTRY, args)
+
+    print(f"[helion] Unknown command: {cmd!r}\nRun 'helion --help' for usage.", file=sys.stderr)
+    return 2
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

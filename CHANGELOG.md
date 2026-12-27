@@ -1,0 +1,53 @@
+# Changelog
+
+All notable changes to **HELION** are documented in this file.
+
+## [2.0.0] — 2026-12-27
+### Added
+- **3 Structural UI Skins (MSI Afterburner-style)** independent of the 4 color schemes: `Helion Aerospace` (default), `Cyber Rack // Afterburner` (horizontal riveted top rack), and `Stealth HUD // Floating Glass` (translucent bottom dock) — 12 unique visual combinations.
+- **All-in-One `SYSTEM` Hub**: one-click **Game Boost**, display brightness & `gdctl` refresh rate switcher, PipeWire audio command (`0–150%` volume, mute, mic, output sink), live NVMe SMART health & I/O (`nvme`/`smartctl`), network throughput, battery ETA, and top-30 process manager with 1-click **P-Core pinning**, priority boost, and kill.
+- **Dedicated `MANUAL` Tab** with 3 sub-tabs: interactive **Step-by-Step by Tab** guide, **Core Ultra 9 275HX + RTX 5070 Ti Community Tuning Playbook** with 6 one-click apply recipes, and **Troubleshooting & Recovery**.
+- **Per-Core CPU Clock OC Above Stock**: unlocked individual sliders up to `6200 MHz` (`62x`) on P-Cores and `5400 MHz` (`54x`) on E-Cores (with MSR lock-state reporting and persisted target ratios).
+- **GNOME Top-Bar System Tray Icon** (`ui/tray.py`) using pure-Python D-Bus `StatusNotifierItem` + `com.canonical.dbusmenu` with live temperature status, profile submenu, Game Boost, 80% Battery Guard, and Minimize-to-Tray on close.
+- **GitHub Readiness**: CI workflow, issue templates, `CONTRIBUTING.md`, `SECURITY.md`, `.gitignore`, scrubbed local paths, and screenshot showcase.
+
+### Fixed
+- Eliminated AeroBlade fan animation stutter during 1 Hz telemetry polling by removing the `40ms` `setInterval` loop, adding a `±150 RPM` hysteresis deadband, and switching to single async `updatePlaybackRate()` commits driven independently by CPU and GPU fan RPM.
+
+## [1.2.0] — 2026-12-27
+### Added
+- Native **ENEK5130 (`0CF2:5130`) I2C-HID RGB Engine** using verified 11-byte `0xA4` HID Feature Reports across all 3 physical PHN16-73 targets (`0x21` 4-Zone Keyboard, `0x65` Lid Crest, `0x83` Chassis LED), plus `Meteor`, `Twinkle`, and `Off` modes.
+- **24-Core Individual Per-Core Clock Tuner** with favored `5.4 GHz` P-Core (`P01`, `P05`) indicators.
+- **3 Additional Futuristic Color Schemes** (`Cryo Valkyrie`, `Emerald Matrix`, `Aether Ultraviolet`) while preserving `Obsidian Solar` as default.
+- **Built-in Hover `?` Tooltips** across controls (viewport-clamped).
+- **UEFI Secure Boot & MOK Manager Visual Guide** inside `DRIVERS` with live `mok_info` and 1-click key enrollment queue.
+
+### Fixed
+- Fixed Chroma RGB flashing/reverting on PHN16-73 by prioritizing direct `ENEK5130` HIDraw over WMI Method 2.
+
+## [1.1.0] — 2026-12-27
+### Added
+- **Max CPU & GPU Temperature Limits** (`65–105°C` CPU via hardware-native Intel DTT TCC Offset working even with Secure Boot ON; `60–87°C` GPU via NVML thresholds + RTD3-safe closed-loop thermal guard).
+- **MSI Afterburner-Style Interactive GPU V/F Curve Editor** (14 draggable voltage-bin nodes, Shift+Flatten undervolt ceiling, live operating crosshair, 4 presets).
+- **New `DRIVERS` Tab** with live GPU driver detection (`nvidia-open` / `nvidia-proprietary` / `nouveau`), allowlisted streaming Fedora `dnf`/`akmods`/`dkms`/`udev` job runner, and live log console.
+- **New `SETTINGS` Tab** with instant 10-language localization (`i18n.js`), poll interval, `°C`/`°F` live conversion, animation quality, startup view, and D3cold sleep guard toggle.
+
+### Fixed
+- Fixed `power_limit_w` reporting `NoneW` on RTX 5070 Ti Mobile via `nvmlDeviceGetEnforcedPowerLimit` fallback.
+- Offscreen-cached turbine housing/rotor rendering and active-tab-scoped telemetry polling.
+
+## [1.0.1] — 2026-12-26
+### Fixed
+- **Kinetic Mode Dial Snap-Back Bug** (`driver/helion_ec.h`, `helion_ec.c`): fixed Acer WMI Gaming v4 bitmasks (`ACER_MISC_SETTING_IDX_MASK = GENMASK_ULL(7, 0)`, `VAL_MASK = GENMASK_ULL(15, 8)`).
+- **RTX 5070 Ti 5W Idle Bug (RTD3 D3cold)**: isolated NVML and CUDA inside on-demand child workers with PCIe `runtime_status` checking and `20s` passive cooldown so the GPU returns to `0.0W` D3cold.
+
+### Added
+- **Auto-OC Scanner** (`daemon/heliond/oc_scanner.py`): real CUDA Driver API (`libcuda.so.1`) PTX FP32 FMA + 128 MB GDDR7 integrity kernels and 24-thread FP64 FMA C benchmark with automatic safety backoff and restore.
+- **CPU Turbo Ratio Multiplier Controls (`MSR 0x1AD` / `0x650`)**.
+
+## [1.0.0] — 2026-12-26
+### Added
+- Initial release of **HELION** for **Acer Predator Helios Neo 16 AI (`PHN16-73` / `Macan_ARX`)** on Fedora Linux 45:
+  - Custom DKMS kernel module `helion_ec` (`platform_profile`, `hwmon`, WMI Gaming v4 & BatteryControl sysfs, Secure Boot MOK signing scripts).
+  - Zero-dependency `heliond` daemon, `helionctl` CLI, and native GTK4 + libadwaita + WebKitGTK 6.0 desktop cockpit (`DECK`, `SILICON`, `OC`, `THERMAL`, `CHROMA`, `FORGE`).
+  - Wayland-native NVML RTX 5070 Ti Mobile overclocking (`ctypes`) and Intel Core Ultra 9 275HX RAPL PL1/PL2/PL4/Tau + FIVR MSR `0x150` lab.

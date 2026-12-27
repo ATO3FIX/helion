@@ -1,0 +1,63 @@
+name: HELION CI
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  validate:
+    name: Contract, Syntax & Unit Tests
+    runs-on: ubuntu-latest
+    container:
+      image: fedora:latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install validation dependencies
+        run: |
+          dnf install -y \
+            python3 \
+            python3-psutil \
+            python3-gobject \
+            python3-dbus \
+            gjs \
+            desktop-file-utils \
+            bash
+
+      - name: Python syntax check
+        run: |
+          python3 -m py_compile helion daemon/helionctl daemon/heliond/*.py ui/helion_ui.py ui/fallback_backend.py ui/tray.py tests/test_helion.py
+
+      - name: JavaScript syntax check (gjs)
+        run: |
+          for f in ui/web/*.js ui/web/components/*.js; do
+            echo "Checking $f"
+            gjs -c "$(cat "$f")"
+          done
+
+      - name: Shell script syntax check
+        run: |
+          bash -n packaging/*.sh driver/*.sh
+
+      - name: Validate desktop entry and XML assets
+        run: |
+          desktop-file-validate packaging/helion.desktop
+          python3 -c "
+          import xml.etree.ElementTree as ET
+          for p in ['packaging/org.helion.Daemon.policy', 'packaging/helion.svg']:
+              ET.parse(p)
+              print('XML OK:', p)
+          "
+
+      - name: Run cross-module contract & unit checks
+        run: |
+          python3 -m unittest tests.test_helion.TestCrossModuleContract -v
+
+      - name: Ensure no local private keys or hardcoded paths
+        run: |
+          ! find . -maxdepth 4 \( -name '*.key' -o -name '*.pem' -o -name '*.der' \) | grep -q .
+          ! grep -rnE '/home/[a-zA-Z0-9_-]+/' --exclude-dir=.git --exclude-dir=__pycache__ .

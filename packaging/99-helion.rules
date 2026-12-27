@@ -1,0 +1,27 @@
+# HELION udev rules (/etc/udev/rules.d/99-helion.rules)
+# Target: Acer Predator Helios Neo 16 AI (PHN16-73, board Macan_ARX)
+#
+# Grants members of the 'helion' group and the active logged-in desktop seat
+# (via systemd-logind TAG+="uaccess") read/write access to:
+#   1. ENE I2C-HID RGB/LED controller (0CF2:5130, ACPI ENEK5130)
+#   2. Acer I2C-HID control interface (1025:174B)
+#   3. helion-ec platform sysfs hardware controls (excluding root-only wmi_raw_query)
+
+# ENE I2C-HID Controller (0CF2:5130 / ENEK5130)
+SUBSYSTEM=="hidraw", SUBSYSTEMS=="hid", KERNELS=="0018:0CF2:5130.*", MODE="0660", GROUP="helion", TAG+="uaccess"
+# Fallback if exposed over USB HID on alternate firmware revisions
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="0cf2", ATTRS{idProduct}=="5130", MODE="0660", GROUP="helion", TAG+="uaccess"
+
+# Acer I2C-HID Auxiliary Controller (1025:174B)
+SUBSYSTEM=="hidraw", SUBSYSTEMS=="hid", KERNELS=="0018:1025:174B.*", MODE="0660", GROUP="helion", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1025", ATTRS{idProduct}=="174b", MODE="0660", GROUP="helion", TAG+="uaccess"
+
+# helion-ec Platform Sysfs Control Permissions
+# Grant group 'helion' write access to safe EC controls while keeping
+# wmi_raw_query strictly root-only (0600).
+SUBSYSTEM=="platform", KERNEL=="helion-ec", ACTION=="add|change", \
+    RUN+="/bin/sh -c 'for f in thermal_profile fan_mode cpu_fan_pwm gpu_fan_pwm battery_limiter battery_calibration usb_charging lcd_override boot_sound four_zone_rgb per_zone_rgb; do [ -e /sys/devices/platform/helion-ec/$f ] && chgrp helion /sys/devices/platform/helion-ec/$f && chmod 0664 /sys/devices/platform/helion-ec/$f; done'"
+
+# helion_ec hwmon PWM controls
+SUBSYSTEM=="hwmon", ATTR{name}=="helion_ec", ACTION=="add|change", \
+    RUN+="/bin/sh -c 'for f in pwm1 pwm2 pwm1_enable pwm2_enable; do [ -e /sys%p/$f ] && chgrp helion /sys%p/$f && chmod 0664 /sys%p/$f; done'"

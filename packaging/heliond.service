@@ -1,0 +1,48 @@
+[Unit]
+Description=HELION Hardware Control & Telemetry Daemon (Acer Predator PHN16-73)
+Documentation=https://github.com/helion-linux/helion
+After=systemd-udevd.service local-fs.target
+Wants=systemd-udevd.service
+
+[Service]
+Type=simple
+User=root
+Group=helion
+WorkingDirectory=/opt/helion
+Environment=PYTHONPATH=/opt/helion/daemon
+Environment=PYTHONUNBUFFERED=1
+Environment=HELION_CONFIG_DIR=/var/lib/helion
+RuntimeDirectory=helion
+RuntimeDirectoryMode=0755
+StateDirectory=helion
+StateDirectoryMode=0750
+
+# Load helion_ec kernel driver if installed and signed; continue cleanly even
+# if Secure Boot MOK enrollment is still pending (daemon degrades gracefully).
+ExecStartPre=-/sbin/modprobe helion_ec
+ExecStart=/usr/bin/python3 -m heliond --socket /run/helion/heliond.sock serve --host 127.0.0.1 --port 7854 --require-token
+
+Restart=on-failure
+RestartSec=3s
+TimeoutStopSec=10s
+
+# Service Hardening (retaining hardware sysfs/RAPL/HID access needed by heliond)
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectHome=yes
+ProtectKernelLogs=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+SystemCallArchitectures=native
+RestrictAddressFamilies=AF_UNIX AF_INET
+CapabilityBoundingSet=CAP_SYS_ADMIN CAP_DAC_OVERRIDE CAP_CHOWN CAP_FOWNER
+AmbientCapabilities=
+UMask=0027
+
+[Install]
+WantedBy=multi-user.target

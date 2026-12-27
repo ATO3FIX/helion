@@ -12,6 +12,7 @@ from typing import Any, Dict, List, Optional, Tuple
 from . import __version__
 from .driver_bridge import DriverBridge, FanCurveEngine, VALID_FAN_MODES
 from .driver_manager import DriverManager
+from .firmware_checker import FirmwareChecker
 from .hardware_lab import HardwareLab
 from .msr_oc import MsrOverclockController
 from .nvml_oc import FACTORY_VF_POINTS, NvmlOverclockController
@@ -212,6 +213,7 @@ class HelionController:
         self.rgb = RgbEngine(self.driver, metrics_cb=self._rgb_metrics)
         self.lab = HardwareLab(self.driver, self.rgb)
         self.driver_mgr = DriverManager(self.driver, self.rgb)
+        self.firmware = FirmwareChecker()
         self.system_hub = SystemHub(
             self.telemetry.p_cores,
             self.telemetry.e_cores,
@@ -893,6 +895,9 @@ class HelionController:
 
         if action == "apply_community_preset":
             return self._apply_community_preset(str(p.get("preset", "")).strip().lower())
+
+        if action == "check_firmware_updates":
+            return self.firmware.check_updates(refresh_lvfs=bool(p.get("refresh_lvfs", False)))
 
         raise HardwareAccessError(f"Unknown action '{action}'", code="unknown_action")
 

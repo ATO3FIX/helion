@@ -1983,6 +1983,66 @@
             </article>
           </div>
 
+          <!-- BIOS & LVFS Firmware Update Center -->
+          <article class="panel bios-center-panel" id="bios-firmware-card">
+            <div class="panel-header">
+              <div class="panel-title">
+                <span class="accent-pip cyan"></span>
+                <span>BIOS &amp; FIRMWARE UPDATE CENTER</span>
+                <button type="button" class="help-tip" data-tip="HELION cross-checks your live DMI BIOS version against the HELION BIOS manifest, queries Linux LVFS (fwupdmgr) for NVMe/Microcode/TB4 firmware updates, and links directly to Acer's official support page. HELION never auto-flashes BIOS.">?</button>
+              </div>
+              <div class="bios-header-actions">
+                <button class="action-btn primary mini-btn" id="btn-bios-check-updates">CHECK FOR UPDATES</button>
+                <button class="action-btn cyan-btn mini-btn" id="btn-bios-open-acer">OPEN ACER PHN16-73 BIOS PAGE ↗</button>
+              </div>
+            </div>
+
+            <!-- Top 3-Column Firmware Status Strip -->
+            <div class="bios-status-strip">
+              <div class="bios-stat-cell">
+                <div class="bios-stat-k">INSTALLED BIOS (DMI LIVE)</div>
+                <div class="bios-stat-main">
+                  <span class="bios-ver mono" id="bios-installed-ver">--</span>
+                  <span class="gate-badge mono" id="bios-ec-tag">EC --</span>
+                </div>
+                <div class="bios-stat-sub mono" id="bios-installed-meta">Probing /sys/class/dmi/id...</div>
+              </div>
+
+              <div class="bios-stat-cell">
+                <div class="bios-stat-k">LATEST KNOWN (MANIFEST)</div>
+                <div class="bios-stat-main">
+                  <span class="bios-ver mono" id="bios-latest-ver">--</span>
+                  <span class="gate-badge ok mono" id="bios-status-pill">CHECKING</span>
+                </div>
+                <div class="bios-stat-sub mono" id="bios-manifest-meta">HELION verified manifest</div>
+              </div>
+
+              <div class="bios-stat-cell">
+                <div class="bios-stat-k">LVFS FIRMWARE (FWUPDMGR)</div>
+                <div class="bios-stat-main">
+                  <span class="gate-badge ok mono" id="bios-lvfs-pill">0 DEVICES · 0 UPDATES</span>
+                </div>
+                <div class="bios-stat-sub mono" id="bios-lvfs-meta">Linux Vendor Firmware Service</div>
+              </div>
+            </div>
+
+            <!-- Highlighted Available LVFS Updates (shown only when updates exist) -->
+            <div class="bios-updates-banner hidden" id="bios-updates-banner"></div>
+
+            <!-- Compact LVFS Firmware Device Inventory -->
+            <div class="bios-lvfs-grid" id="bios-lvfs-devices">
+              <div class="bios-dev-card">
+                <div class="bios-dev-top"><span>Probing LVFS firmware inventory...</span><span class="mono">--</span></div>
+                <div class="bios-dev-sub mono">Click CHECK FOR UPDATES to refresh LVFS metadata</div>
+              </div>
+            </div>
+
+            <div class="bios-safety-footer">
+              <span class="bios-safety-note">BIOS updates must always be installed via Acer's official capsule updater on AC power. HELION never auto-flashes BIOS.</span>
+              <span class="bios-manifest-note mono" id="bios-manifest-notes"></span>
+            </div>
+          </article>
+
           <!-- UEFI Secure Boot & MOK Manager Visual Guide -->
           <article class="panel mok-guide-panel">
             <div class="panel-header">

@@ -1572,6 +1572,52 @@ class FallbackPHN1673Backend:
                     return {"ok": False, "result": None, "error": f"Unknown community preset: {preset}"}
                 return {"ok": True, "result": {"preset": preset, "applied": True}, "error": None}
 
+            if action == "check_firmware_updates":
+                return {
+                    "ok": True,
+                    "result": {
+                        "checked_at": round(time.time(), 1),
+                        "bios": {
+                            "model_code": "PHN16-73",
+                            "product_name": "Predator PHN16-73",
+                            "board_name": "Macan_ARX",
+                            "installed_version": "V1.28",
+                            "bios_date": "09/01/2026",
+                            "bios_vendor": "Insyde Corp.",
+                            "ec_version": "1.28",
+                            "latest_known_version": "V1.28",
+                            "latest_release_date": "2026-09-01",
+                            "manifest_source": "local",
+                            "manifest_notes": "Verified baseline BIOS for PHN16-73 (Macan_ARX) with Acer WMI Gaming v4 and ENEK5130 I2C-HID RGB.",
+                            "status": "up_to_date",
+                            "official_acer_url": "https://www.acer.com/us-en/support/product-support/PHN16-73/downloads",
+                        },
+                        "lvfs": {
+                            "available": True,
+                            "status": "up_to_date",
+                            "device_count": 6,
+                            "update_count": 0,
+                            "devices": [
+                                {"name": "Internal SPI Controller (BIOS)", "vendor": "Insyde Corp.", "version": "V1.28", "summary": "System UEFI & EC Flash", "updatable": False},
+                                {"name": "Intel Core Ultra 9 275HX Microcode", "vendor": "Intel", "version": "0x118", "summary": "Arrow Lake-HX CPU Microcode", "updatable": True},
+                                {"name": "Micron 3400 1TB NVMe", "vendor": "Micron", "version": "P7MU001", "summary": "NVMe PCIe Gen4 Controller", "updatable": True},
+                                {"name": "Lexar SSD NQ790 1TB", "vendor": "Lexar", "version": "13314", "summary": "NVMe PCIe Gen4 Controller", "updatable": True},
+                                {"name": "Intel Thunderbolt 4 Controller", "vendor": "Intel", "version": "44.00", "summary": "USB4 / TB4 Host Router", "updatable": True},
+                                {"name": "FHD User Facing Camera", "vendor": "Quanta", "version": "0.09", "summary": "USB UVC Imaging Firmware", "updatable": False},
+                            ],
+                            "updates": [],
+                            "note": None,
+                        },
+                    },
+                    "error": None,
+                }
+
+            if action == "open_url":
+                url = str(params.get("url", "")).strip()
+                if not url.startswith("https://"):
+                    return {"ok": False, "result": None, "error": "Only https:// URLs are permitted"}
+                return {"ok": True, "result": {"url": url, "launched": True, "method": "simulated"}, "error": None}
+
             return {"ok": False, "result": None, "error": f"Unknown action: {action}"}
 
 

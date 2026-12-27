@@ -1,0 +1,14 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-27",
+  "models": {
+    "PHN16-73": {
+      "product_name": "Acer Predator Helios Neo 16 AI",
+      "board_name": "Macan_ARX",
+      "latest_bios": "V1.28",
+      "release_date": "2026-09-01",
+      "official_url": "https://www.acer.com/us-en/support/product-support/PHN16-73/downloads",
+      "notes": "Verified baseline BIOS for PHN16-73 (Macan_ARX) with Acer WMI Gaming v4 and ENEK5130 I2C-HID RGB."
+    }
+  }
+}

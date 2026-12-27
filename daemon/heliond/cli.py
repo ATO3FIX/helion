@@ -471,6 +471,8 @@ def build_parser() -> argparse.ArgumentParser:
     sub.add_parser("state", parents=[common], help="Show persisted control state and profiles")
     sub.add_parser("lab", parents=[common], help="Unlimited Hardware Access: WMI, HIDraw, PCIe, Thermal, RAPL")
     sub.add_parser("drivers", parents=[common], help="Inspect EC, GPU, and system driver status")
+    sp_fw = sub.add_parser("firmware", parents=[common], help="Check BIOS manifest & LVFS (fwupdmgr) firmware status")
+    sp_fw.add_argument("--refresh", action="store_true", help="Refresh LVFS metadata via fwupdmgr refresh --force")
     sub.add_parser("doctor", parents=[common], help="Run comprehensive PHN16-73 hardware & permission diagnostics")
 
     sp_exp = sub.add_parser("export", parents=[common], help="Export full JSON diagnostic snapshot")
@@ -619,6 +621,26 @@ def main(argv: Optional[List[str]] = None) -> int:
             print(f"  GPU Driver: {gd['active_driver']} (mod={gd['kernel_module']}, ver={gd['version']}, license={gd['license']}) | CUDA={gd['cuda_installed']} | NVML={gd['nvml_available']} | RTD3={gd['rtd3_status']}")
             for sd in ds["system_drivers"]:
                 print(f"  Sys Driver: {sd['name']:22s} [{sd['status']}] {sd['detail']}")
+            return 0
+        if cmd == "firmware":
+            resp = client.dispatch_action("check_firmware_updates", {"refresh_lvfs": bool(args.refresh)})
+            if args.json or not resp.get("ok"):
+                return _print_action_result(resp, pal, True if args.json else False)
+            fw = resp["result"]
+            b = fw["bios"]
+            lv = fw["lvfs"]
+            st_col = pal.green(b["status"]) if b["status"] == "up_to_date" else pal.amber(b["status"])
+            print(pal.orange(pal.bold("HELION BIOS & FIRMWARE UPDATE CENTER")))
+            print(f"  Model:     {b['product_name']} ({b['model_code']} / {b['board_name']})")
+            print(f"  BIOS:      {b['installed_version']} ({b['bios_date']}, {b['bios_vendor']}) | EC {b['ec_version']}")
+            print(f"  Manifest:  latest={b['latest_known_version']} ({b['manifest_source']}) | Status: {st_col}")
+            print(f"  Acer URL:  {pal.cyan(b['official_acer_url'])}")
+            lv_col = pal.green(lv["status"]) if lv["status"] == "up_to_date" else pal.amber(lv["status"])
+            print(f"  LVFS:      {lv_col} (devices={lv['device_count']}, updates={lv['update_count']})")
+            if lv.get("note"):
+                print(f"             {pal.dim(lv['note'])}")
+            for d in lv.get("devices", [])[:6]:
+                print(f"    • {d['name']} ({d['vendor']}) v{d['version']} {'[updatable]' if d['updatable'] else ''}")
             return 0
         if cmd == "doctor":
             return cmd_doctor(client, pal, args.json)

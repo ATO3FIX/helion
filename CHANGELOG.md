@@ -2,6 +2,14 @@
 
 All notable changes to **HELION** are documented in this file.
 
+## [2.1.0] — 2026-12-27
+### Added
+- **BIOS & LVFS Firmware Update Center** inside the `DRIVERS` tab (`daemon/heliond/firmware_checker.py`, `packaging/firmware-manifest.json`):
+  - Live DMI BIOS readout (`V1.28`, vendor, date, EC release), extensible local/optional HTTPS BIOS manifest with semantic version comparison (`up_to_date` / `update_available` / `newer_than_manifest`).
+  - Live Linux LVFS / `fwupdmgr` device inventory & update checks (handles exit code `2` cleanly and never auto-flashes BIOS).
+  - Safe `open_url` desktop browser handler (strict `https://` validation) launching the official Acer PHN16-73 BIOS downloads page.
+  - New `check_firmware_updates` action and `helionctl firmware [--refresh]` CLI command.
+
 ## [2.0.0] — 2026-12-27
 ### Added
 - **3 Structural UI Skins (MSI Afterburner-style)** independent of the 4 color schemes: `Helion Aerospace` (default), `Cyber Rack // Afterburner` (horizontal riveted top rack), and `Stealth HUD // Floating Glass` (translucent bottom dock) — 12 unique visual combinations.

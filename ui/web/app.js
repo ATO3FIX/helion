@@ -62,6 +62,8 @@
     lastScanState: null,
     pendingDriverJob: null,
     driverJobPollTimer: null,
+    firmwareStatus: null,
+    firmwareChecking: false,
     pollTimerId: null,
     selectedPerCoreId: 1,
     perCoreDirty: false,
@@ -214,6 +216,10 @@
         return `Process PID ${params.pid} → ${params.op}`;
       case "apply_community_preset":
         return `Community recipe applied: ${String(params.preset).toUpperCase()}`;
+      case "check_firmware_updates":
+        return "BIOS & LVFS firmware status refreshed";
+      case "open_url":
+        return "Opened official support link in browser";
       default:
         return `Action completed: ${action}`;
     }
@@ -437,6 +443,7 @@
     } else if (target === "drivers") {
       loadDriverStatus();
       pollDriverJobStatus();
+      loadFirmwareStatus(false);
     } else if (target === "settings") {
       syncSettingsUi();
     }
@@ -1235,6 +1242,164 @@
     const res = await apiAction("get_driver_status", {}, true);
     if (!res || !res.ok || !res.result) return;
     renderDriverStatus(res.result);
+  }
+
+  function renderFirmwareCenter(raw) {
+    const fw = raw && raw.bios ? raw : raw && raw.firmware ? raw.firmware : null;
+    if (!fw || typeof fw !== "object") return;
+    state.firmwareStatus = fw;
+
+    const bios = fw.bios || {};
+    const lvfs = fw.lvfs || {};
+
+    // 1. Installed BIOS
+    setText("bios-installed-ver", bios.installed_version || "--");
+    setText("bios-ec-tag", bios.ec_version ? `EC ${bios.ec_version}` : bios.board_name || "DMI");
+    const instMetaParts = [bios.bios_vendor, bios.bios_date, bios.board_name].filter(Boolean);
+    setText("bios-installed-meta", instMetaParts.join(" · ") || "Live DMI firmware");
+
+    // 2. Latest Known (Manifest)
+    setText("bios-latest-ver", bios.latest_known_version || "--");
+    const st = String(bios.status || "unknown").toLowerCase();
+    const stEl = document.getElementById("bios-status-pill");
+    if (stEl) {
+      if (st === "up_to_date") {
+        setText("bios-status-pill", "UP TO DATE");
+        stEl.className = "gate-badge ok mono";
+      } else if (st === "update_available") {
+        setText("bios-status-pill", "UPDATE AVAILABLE");
+        stEl.className = "gate-badge mono";
+      } else if (st === "newer_than_manifest") {
+        setText("bios-status-pill", "NEWER");
+        stEl.className = "gate-badge cyan mono";
+      } else {
+        setText("bios-status-pill", "UNKNOWN");
+        stEl.className = "gate-badge mono";
+      }
+    }
+    const srcTag = bios.manifest_source ? String(bios.manifest_source).toUpperCase() : "LOCAL";
+    setText(
+      "bios-manifest-meta",
+      `Manifest (${srcTag})${bios.latest_release_date ? " · Released " + bios.latest_release_date : ""}`
+    );
+    setText("bios-manifest-notes", bios.manifest_notes || "");
+
+    // Acer Support Link button
+    const acerBtn = document.getElementById("btn-bios-open-acer");
+    if (acerBtn) {
+      const modelCode = bios.model_code || "PHN16-73";
+      acerBtn.textContent = `OPEN ACER ${modelCode} BIOS PAGE ↗`;
+      acerBtn.setAttribute(
+        "data-url",
+        bios.official_acer_url || `https://www.acer.com/us-en/support/product-support/${modelCode}/downloads`
+      );
+    }
+
+    // 3. LVFS Firmware Status
+    const devList = Array.isArray(lvfs.devices) ? lvfs.devices : [];
+    const updList = Array.isArray(lvfs.updates) ? lvfs.updates : [];
+    const devCount = lvfs.device_count != null ? Number(lvfs.device_count) : devList.length;
+    const updCount = lvfs.update_count != null ? Number(lvfs.update_count) : updList.length;
+    const lvfsPill = document.getElementById("bios-lvfs-pill");
+    if (lvfsPill) {
+      if (lvfs.available === false || lvfs.status === "unavailable") {
+        setText("bios-lvfs-pill", "LVFS UNAVAILABLE");
+        lvfsPill.className = "gate-badge mono";
+      } else if (updCount > 0 || lvfs.status === "updates_available") {
+        setText("bios-lvfs-pill", `${devCount} DEVICES · ${updCount} UPDATE${updCount === 1 ? "" : "S"}`);
+        lvfsPill.className = "gate-badge mono";
+      } else {
+        setText("bios-lvfs-pill", `${devCount} DEVICES · 0 UPDATES`);
+        lvfsPill.className = "gate-badge ok mono";
+      }
+    }
+    if (lvfs.note) {
+      setText("bios-lvfs-meta", lvfs.note);
+    } else if (fw.checked_at) {
+      const ts = new Date(Number(fw.checked_at) * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+      setText("bios-lvfs-meta", `LVFS synced at ${ts} · fwupdmgr`);
+    } else {
+      setText("bios-lvfs-meta", "Linux Vendor Firmware Service");
+    }
+
+    // Available LVFS Updates Banner
+    const updBanner = document.getElementById("bios-updates-banner");
+    if (updBanner) {
+      if (updList.length > 0) {
+        updBanner.classList.remove("hidden");
+        updBanner.innerHTML = updList
+          .map(
+            (u) => `<div class="bios-upd-row">
+              <span><strong>LVFS UPDATE:</strong> ${escapeHtml(u.device || "Firmware Device")} — ${escapeHtml(u.summary || "Update available")}</span>
+              <span class="mono">${escapeHtml(u.current_version || "--")} → <strong>${escapeHtml(u.new_version || "--")}</strong></span>
+            </div>`
+          )
+          .join("");
+      } else {
+        updBanner.classList.add("hidden");
+        updBanner.innerHTML = "";
+      }
+    }
+
+    // Compact LVFS Firmware Device Inventory Grid
+    const devGrid = document.getElementById("bios-lvfs-devices");
+    if (devGrid) {
+      const updNames = new Set(updList.map((u) => String(u.device || "").toLowerCase()));
+      if (devList.length > 0) {
+        devGrid.innerHTML = devList
+          .slice(0, 9)
+          .map((d) => {
+            const hasUpd = updNames.has(String(d.name || "").toLowerCase());
+            const tag = hasUpd ? "UPDATE" : d.updatable ? "LVFS" : "SYSTEM";
+            return `<div class="bios-dev-card${hasUpd ? " has-update" : ""}">
+              <div class="bios-dev-top">
+                <span class="bios-dev-name" title="${escapeAttr(d.name || "")}">${escapeHtml(d.name || "Firmware Device")}</span>
+                <span class="bios-dev-ver mono">${escapeHtml(d.version || "--")}</span>
+              </div>
+              <div class="bios-dev-sub mono">
+                <span>${escapeHtml(d.vendor || d.summary || "Hardware")}</span>
+                <span class="bios-upd-tag${d.updatable || hasUpd ? "" : " readonly"}">${tag}</span>
+              </div>
+            </div>`;
+          })
+          .join("");
+      } else {
+        const msg = lvfs.note || "No LVFS firmware devices reported (run fwupdmgr on host)";
+        devGrid.innerHTML = `<div class="bios-dev-card" style="grid-column:span 3">
+          <div class="bios-dev-top"><span>LVFS Inventory</span><span class="bios-dev-ver mono">${lvfs.available ? "0 DEVICES" : "OFFLINE"}</span></div>
+          <div class="bios-dev-sub mono"><span>${escapeHtml(msg)}</span><span class="bios-upd-tag readonly">FWUPDMGR</span></div>
+        </div>`;
+      }
+    }
+  }
+
+  async function loadFirmwareStatus(refreshLvfs = false) {
+    if (state.firmwareChecking) return;
+    state.firmwareChecking = true;
+    const btn = document.getElementById("btn-bios-check-updates");
+    if (btn && refreshLvfs) {
+      btn.disabled = true;
+      btn.textContent = "CHECKING LVFS...";
+    }
+    try {
+      const res = await apiAction("check_firmware_updates", { refresh_lvfs: Boolean(refreshLvfs) }, !refreshLvfs);
+      if (res && res.ok && res.result) {
+        renderFirmwareCenter(res.result);
+        if (refreshLvfs) {
+          const biosSt = (res.result.bios && res.result.bios.status) || "up_to_date";
+          const updCnt = (res.result.lvfs && Number(res.result.lvfs.update_count)) || 0;
+          if (biosSt === "update_available" || updCnt > 0) {
+            toast(`Firmware check complete: ${biosSt === "update_available" ? "New BIOS in manifest" : ""}${updCnt > 0 ? ` · ${updCnt} LVFS update(s)` : ""}`, "warn");
+          }
+        }
+      }
+    } finally {
+      state.firmwareChecking = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "CHECK FOR UPDATES";
+      }
+    }
   }
 
   function renderDriverJobStatus(job) {
@@ -3084,6 +3249,17 @@
       await pollDriverJobStatus();
     });
 
+    // BIOS & LVFS Firmware Update Center actions
+    onClick("btn-bios-check-updates", () => loadFirmwareStatus(true));
+    onClick("btn-bios-open-acer", async () => {
+      const btn = document.getElementById("btn-bios-open-acer");
+      const url =
+        (btn && btn.getAttribute("data-url")) ||
+        (state.firmwareStatus && state.firmwareStatus.bios && state.firmwareStatus.bios.official_acer_url) ||
+        "https://www.acer.com/us-en/support/product-support/PHN16-73/downloads";
+      await apiAction("open_url", { url });
+    });
+
     initHelpTooltips();
   }
 
@@ -3280,6 +3456,9 @@
       }
       if (boot.system_hub && boot.system_hub.processes) {
         renderSystemHub(boot.system_hub);
+      }
+      if (boot.firmware && boot.firmware.bios) {
+        renderFirmwareCenter(boot.firmware);
       }
       if (boot.telemetry) {
         state.telemetry = boot.telemetry;

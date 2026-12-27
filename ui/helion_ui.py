@@ -127,6 +127,41 @@ def _user_session_set_refresh(params: Dict[str, Any]) -> Optional[Dict[str, Any]
     return None
 
 
+def _open_external_https_url(url: str) -> Dict[str, Any]:
+    """Safely open an https:// URL in the user's default desktop browser."""
+    clean = str(url or "").strip()
+    parsed = urlparse(clean)
+    if parsed.scheme != "https" or not parsed.netloc or any(ch.isspace() for ch in clean):
+        return {"ok": False, "result": None, "error": "Invalid URL: only https:// URLs are allowed"}
+
+    # Prefer GTK/GLib Gio.AppInfo in native Wayland desktop sessions
+    try:
+        import gi  # type: ignore
+
+        gi.require_version("Gio", "2.0")
+        from gi.repository import Gio  # type: ignore
+
+        if Gio.AppInfo.launch_default_for_uri(clean, None):
+            return {"ok": True, "result": {"url": clean, "launched": True, "method": "gio"}, "error": None}
+    except Exception:
+        pass
+
+    xdg_open = shutil.which("xdg-open")
+    if xdg_open:
+        try:
+            subprocess.Popen(
+                [xdg_open, clean],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                start_new_session=True,
+            )
+            return {"ok": True, "result": {"url": clean, "launched": True, "method": "xdg-open"}, "error": None}
+        except Exception as exc:
+            return {"ok": False, "result": None, "error": f"Failed to launch browser: {exc}"}
+
+    return {"ok": False, "result": None, "error": "No desktop browser launcher (Gio/xdg-open) available"}
+
+
 class ThreadingHTTPServer(socketserver.ThreadingMixIn, http.server.HTTPServer):
     daemon_threads = True
     allow_reuse_address = True
@@ -190,6 +225,10 @@ class HelionBridgeHandler(http.server.BaseHTTPRequestHandler):
                         self.backend.dispatch_action("get_system_hub", {}).get("result")
                         or {}
                     ),
+                    "firmware": (
+                        self.backend.dispatch_action("check_firmware_updates", {"refresh_lvfs": False}).get("result")
+                        or {}
+                    ),
                 }
                 boot_json = json.dumps(boot, separators=(",", ":")).replace("</", "<\\/")
                 inject = f"<script>window.__HELION_BOOTSTRAP__={boot_json};</script>"
@@ -243,6 +282,10 @@ class HelionBridgeHandler(http.server.BaseHTTPRequestHandler):
             payload = json.loads(raw.decode("utf-8"))
             action = str(payload.get("action", "")).strip()
             params = payload.get("params") or {}
+            # Intercept external https:// URL launches in the native GTK4 host session
+            if action == "open_url":
+                self._send_json(_open_external_https_url(params.get("url", "")), status=200)
+                return
             # Intercept user-session PipeWire audio if heliond runs as root outside user XDG_RUNTIME_DIR
             if action == "set_audio":
                 local_res = _user_session_set_audio(params)

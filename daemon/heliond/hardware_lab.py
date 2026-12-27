@@ -74,7 +74,7 @@ class HardwareLab:
     def __init__(self, driver: DriverBridge, rgb: RgbEngine) -> None:
         self._driver = driver
         self._rgb = rgb
-        self._lspci_path = shutil.which("lspci")
+        self._pci_ids_cache: Optional[Dict[str, str]] = None
 
     def enumerate_wmi_devices(self) -> List[Dict[str, Any]]:
         """Enumerate all /sys/bus/wmi/devices/ entries with GUID descriptions and driver bindings."""
@@ -126,50 +126,96 @@ class HardwareLab:
         """Return ALL /sys/class/hidraw/* devices with permissions and metadata."""
         return self._rgb.scan_hid_devices(include_all=True)
 
-    def _lspci_map(self) -> Dict[str, str]:
-        mapping: Dict[str, str] = {}
-        if not self._lspci_path:
-            return mapping
+    def _lookup_pci_descriptions(self, wanted_ids: set[str]) -> Dict[str, str]:
+        """Pure-Python pci.ids lookup from PCI_ID (VVVV:DDDD) — never touches PCIe config space or wakes D3cold GPUs."""
+        norm_wanted = {wid.strip().lower() for wid in wanted_ids if ":" in wid}
+        if not norm_wanted:
+            return {}
+        if self._pci_ids_cache is not None and norm_wanted.issubset(self._pci_ids_cache.keys()):
+            return {k: self._pci_ids_cache[k] for k in norm_wanted if k in self._pci_ids_cache}
+
+        cache: Dict[str, str] = dict(self._pci_ids_cache or {})
+        pci_ids_path: Optional[Path] = None
+        for cand in (Path("/usr/share/hwdata/pci.ids"), Path("/usr/share/misc/pci.ids")):
+            if cand.is_file():
+                pci_ids_path = cand
+                break
+        if pci_ids_path is None:
+            return cache
+
+        vendors_wanted = {wid.split(":", 1)[0] for wid in norm_wanted}
+        cur_vendor_id: Optional[str] = None
+        cur_vendor_name = ""
         try:
-            proc = subprocess.run(
-                [self._lspci_path, "-D"],
-                capture_output=True,
-                text=True,
-                timeout=2.0,
-                check=False,
-            )
-            if proc.returncode == 0:
-                for line in proc.stdout.splitlines():
-                    parts = line.split(" ", 1)
-                    if len(parts) == 2:
-                        mapping[parts[0].strip()] = parts[1].strip()
-        except (OSError, subprocess.SubprocessError):
+            with pci_ids_path.open("r", encoding="utf-8", errors="ignore") as fh:
+                for line in fh:
+                    if not line or line.startswith("#"):
+                        continue
+                    if line.startswith("\t\t"):
+                        continue
+                    if line.startswith("\t"):
+                        if cur_vendor_id is not None:
+                            parts = line[1:].strip().split(None, 1)
+                            if len(parts) == 2:
+                                dev_id = parts[0].lower()
+                                key = f"{cur_vendor_id}:{dev_id}"
+                                if key in norm_wanted:
+                                    cache[key] = f"{cur_vendor_name} {parts[1].strip()}".strip()
+                    else:
+                        if line.startswith("C "):
+                            break
+                        parts = line.strip().split(None, 1)
+                        if len(parts) == 2 and len(parts[0]) == 4:
+                            vid = parts[0].lower()
+                            if vid in vendors_wanted:
+                                cur_vendor_id = vid
+                                cur_vendor_name = parts[1].strip()
+                            else:
+                                cur_vendor_id = None
+                                cur_vendor_name = ""
+        except OSError:
             pass
-        return mapping
+        self._pci_ids_cache = cache
+        return cache
 
     def enumerate_pcie_devices(self) -> List[Dict[str, Any]]:
-        """Enumerate PCIe devices from /sys/bus/pci/devices enriched with lspci descriptions."""
+        """Enumerate PCIe devices from sysfs + pci.ids without waking D3cold-suspended devices."""
         devices: List[Dict[str, Any]] = []
         pci_root = Path("/sys/bus/pci/devices")
         if not pci_root.is_dir():
             return devices
-        desc_map = self._lspci_map()
 
+        entries: List[tuple[Path, Dict[str, str]]] = []
+        wanted_ids: set[str] = set()
         for pdir in sorted(pci_root.iterdir(), key=lambda p: p.name):
             uev = parse_uevent(pdir / "uevent")
+            entries.append((pdir, uev))
+            pci_id = uev.get("PCI_ID", "")
+            if pci_id:
+                wanted_ids.add(pci_id)
+
+        desc_map = self._lookup_pci_descriptions(wanted_ids)
+
+        for pdir, uev in entries:
             slot = pdir.name
+            pci_id = uev.get("PCI_ID", "")
             rt_status = read_text(pdir / "power/runtime_status", "unknown") or "unknown"
             rt_ctrl = read_text(pdir / "power/control", "unknown") or "unknown"
-            link_speed = read_text(pdir / "current_link_speed")
-            link_width = read_text(pdir / "current_link_width")
+            if rt_status == "suspended":
+                # Reading current_link_speed/width touches PCIe config space and wakes D3cold GPUs!
+                link_speed = "D3cold"
+                link_width = "suspended"
+            else:
+                link_speed = read_text(pdir / "current_link_speed")
+                link_width = read_text(pdir / "current_link_width")
             devices.append(
                 {
                     "slot": slot,
-                    "pci_id": uev.get("PCI_ID", ""),
+                    "pci_id": pci_id,
                     "subsys_id": uev.get("PCI_SUBSYS_ID", ""),
                     "pci_class": uev.get("PCI_CLASS", ""),
                     "driver": uev.get("DRIVER"),
-                    "description": desc_map.get(slot, uev.get("MODALIAS", slot)),
+                    "description": desc_map.get(pci_id.lower(), uev.get("MODALIAS", slot)),
                     "runtime_status": rt_status,
                     "runtime_control": rt_ctrl,
                     "link_speed": link_speed,

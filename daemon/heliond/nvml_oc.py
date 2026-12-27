@@ -61,10 +61,29 @@ BASIC_MEM_OFFSET_RANGE = (-500, 2000)
 EXPERT_CORE_OFFSET_RANGE = (-500, 500)
 EXPERT_MEM_OFFSET_RANGE = (-1000, 3000)
 
-# Smart RTD3 idle backoff thresholds (20s comfortably outlasts NVIDIA 620.x ~10s RTD3 autosuspend)
-RTD3_IDLE_POLL_THRESHOLD = 3
-RTD3_IDLE_POWER_THRESHOLD_W = 8.0
-RTD3_COOLDOWN_SECONDS = 20.0
+# Smart RTD3 idle backoff thresholds (25s comfortably outlasts NVIDIA 620.x ~10s RTD3 autosuspend)
+RTD3_IDLE_POLL_THRESHOLD = 2
+RTD3_IDLE_POWER_THRESHOLD_W = 25.0
+RTD3_COOLDOWN_SECONDS = 25.0
+
+# Desktop Wayland/X11 compositors & shell helpers that hold tiny idle EGL/GLVND contexts (<96 MB)
+# without preventing RTD3 D3cold once NVML worker releases its handle.
+IDLE_COMPOSITOR_COMMS = {
+    "gnome-shell",
+    "kwin_wayland",
+    "kwin_x11",
+    "xorg",
+    "xwayland",
+    "mutter",
+    "mutter-x11-fram",
+    "sway",
+    "hyprland",
+    "plasmashell",
+    "weston",
+    "nautilus",
+    "xdg-desktop-por",
+}
+IDLE_COMPOSITOR_MAX_VRAM_MB = 96.0
 
 # nvmlClocksThrottleReasons bitmask -> human labels
 THROTTLE_REASON_BITS: List[Tuple[int, str]] = [
@@ -274,18 +293,68 @@ class _DirectNvmlWorker:
                 return raw.decode("utf-8", errors="replace")
         return f"NVML error code {rc}"
 
-    def _count_running_processes(self) -> int:
+    def _inspect_running_processes(self) -> Tuple[int, int, List[Dict[str, Any]]]:
+        """Inspect NVML running processes, excluding tiny idle desktop compositor contexts."""
         assert self._lib is not None
-        total = 0
-        for fn_name in ("nvmlDeviceGetComputeRunningProcesses_v3", "nvmlDeviceGetGraphicsRunningProcesses_v3"):
+        my_pid = os.getpid()
+        active_workloads = 0
+        total_count = 0
+        details: List[Dict[str, Any]] = []
+        seen: set[tuple[str, int]] = set()
+
+        for kind, fn_name in (
+            ("compute", "nvmlDeviceGetComputeRunningProcesses_v3"),
+            ("graphics", "nvmlDeviceGetGraphicsRunningProcesses_v3"),
+        ):
             fn = getattr(self._lib, fn_name, None)
             if fn is None:
                 continue
-            cnt = ctypes.c_uint(0)
-            rc = fn(self._handle, ctypes.byref(cnt), None)
-            if rc in (NVML_SUCCESS, NVML_ERROR_INSUFFICIENT_SIZE):
-                total += int(cnt.value)
-        return total
+            buf_size = 32
+            rc = NVML_ERROR_INSUFFICIENT_SIZE
+            cnt = ctypes.c_uint(buf_size)
+            arr = (_NvmlProcessInfo * buf_size)()
+            for _attempt in range(3):
+                cnt = ctypes.c_uint(buf_size)
+                arr = (_NvmlProcessInfo * buf_size)()
+                rc = fn(self._handle, ctypes.byref(cnt), arr)
+                if rc == NVML_ERROR_INSUFFICIENT_SIZE:
+                    buf_size = max(buf_size * 2, int(cnt.value) + 8)
+                    continue
+                break
+            if rc != NVML_SUCCESS:
+                continue
+            for i in range(min(int(cnt.value), buf_size)):
+                pid = int(arr[i].pid)
+                if pid <= 0 or pid == my_pid:
+                    continue
+                key = (kind, pid)
+                if key in seen:
+                    continue
+                seen.add(key)
+                comm_raw = read_text(f"/proc/{pid}/comm", "") or f"pid-{pid}"
+                comm = comm_raw.strip().lower()
+                raw_mem = int(arr[i].usedGpuMemory)
+                # NVIDIA reports UINT64_MAX when per-process VRAM accounting is unavailable
+                vram_mb = 0.0 if raw_mem > (1 << 50) else round(raw_mem / (1024.0 * 1024.0), 1)
+                is_idle_compositor = (
+                    kind == "graphics"
+                    and comm in IDLE_COMPOSITOR_COMMS
+                    and vram_mb <= IDLE_COMPOSITOR_MAX_VRAM_MB
+                )
+                is_workload = (kind == "compute") or (not is_idle_compositor)
+                total_count += 1
+                if is_workload:
+                    active_workloads += 1
+                details.append(
+                    {
+                        "pid": pid,
+                        "name": comm_raw.strip(),
+                        "type": kind,
+                        "vram_mb": vram_mb,
+                        "workload": is_workload,
+                    }
+                )
+        return active_workloads, total_count, details
 
     def query(self) -> Dict[str, Any]:
         ok, err = self.init()
@@ -380,6 +449,8 @@ class _DirectNvmlWorker:
                 throttle_mask = int(mask_val.value)
                 break
 
+        active_workloads, total_nvml_procs, nvml_procs = self._inspect_running_processes()
+
         return {
             "ok": True,
             "data": {
@@ -407,7 +478,9 @@ class _DirectNvmlWorker:
                 "persistence_mode": persistence,
                 "throttle_reasons": decode_throttle_reasons(throttle_mask),
                 "throttle_bitmask": hex(throttle_mask),
-                "active_processes": self._count_running_processes(),
+                "active_processes": active_workloads,
+                "total_nvml_processes": total_nvml_procs,
+                "nvml_processes": nvml_procs,
                 "temp_thresholds": {
                     "gps_c": temp_gps_c,
                     "gpu_max_c": temp_gpu_max_c,
@@ -963,11 +1036,14 @@ class NvmlOverclockController:
                 return self._empty_telemetry(drv, "libnvidia-ml.so.1 not installed on this system", rt_status)
 
             # 1. PCIe is already in D3cold suspended sleep -> NEVER spawn NVML worker!
+            # And if a stale worker is still alive, force-kill it so nvmlShutdown() never wakes D3cold!
             if rt_status == "suspended" and not force_wake:
                 if self._initialized:
-                    self.close()
+                    self.close(force_kill=True)
+                    self._rtd3_cooldown_until = time.monotonic() + 15.0
+                else:
+                    self._rtd3_cooldown_until = 0.0
                 self._idle_polls = 0
-                self._rtd3_cooldown_until = 0.0
                 return self._sleeping_telemetry()
 
             # 2. Smart RTD3 Idle Backoff: keep NVML worker dead while PCIe spins down (~10s) to D3cold!
@@ -980,6 +1056,7 @@ class NvmlOverclockController:
                     snap["runtime_status"] = rt_status
                     snap["sleeping"] = False
                     snap["rtd3_backoff"] = True
+                    snap["pstate"] = "SLEEPING"
                     return snap
                 return self._sleeping_telemetry()
 
@@ -1165,18 +1242,37 @@ class NvmlOverclockController:
                 oc_res["gpu"]["vf_curve"] = self.get_vf_curve()
             return {"reset": True, "vf_curve": self.get_vf_curve(), "gpu": oc_res.get("gpu")}
 
-    def close(self) -> None:
-        """Terminate the isolated NVML child worker so NVIDIA RM releases all GPU handles immediately."""
+    def close(self, *, force_kill: bool = False) -> None:
+        """Terminate the isolated NVML child worker so NVIDIA RM releases all GPU handles immediately.
+
+        If the GPU is already in PCIe D3cold (`suspended`) or `force_kill=True`, skip sending
+        `{"cmd":"quit"}` because calling `lib.nvmlShutdown()` wakes a suspended RTX GPU!
+        """
         with self._lock:
             proc = self._worker
             self._worker = None
             if proc is None:
                 return
+            skip_graceful = bool(force_kill)
+            if not skip_graceful:
+                try:
+                    _, rt_now = detect_nvidia_pci_driver()
+                    if rt_now == "suspended":
+                        skip_graceful = True
+                except Exception:
+                    pass
             try:
-                if proc.poll() is None and proc.stdin is not None:
-                    proc.stdin.write('{"cmd":"quit"}\n')
-                    proc.stdin.flush()
-                    proc.wait(timeout=1.5)
+                if proc.poll() is None:
+                    if skip_graceful:
+                        proc.kill()
+                        proc.wait(timeout=1.0)
+                    elif proc.stdin is not None:
+                        proc.stdin.write('{"cmd":"quit"}\n')
+                        proc.stdin.flush()
+                        proc.wait(timeout=1.5)
+                    else:
+                        proc.kill()
+                        proc.wait(timeout=1.0)
             except Exception:
                 try:
                     proc.terminate()

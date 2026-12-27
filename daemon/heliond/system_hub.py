@@ -80,6 +80,12 @@ def scan_gpu_wake_processes() -> List[Dict[str, Any]]:
                 try:
                     tgt = os.readlink(fd_entry)
                     if tgt in targets:
+                        try:
+                            cmdline = (pdir / "cmdline").read_bytes().decode("utf-8", errors="ignore")
+                            if "heliond.nvml_oc" in cmdline:
+                                break
+                        except OSError:
+                            pass
                         comm = (read_text(pdir / "comm") or f"pid-{pid}").strip()
                         found[pid] = comm
                         break

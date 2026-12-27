@@ -15,7 +15,7 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: Install validation dependencies
         run: |
@@ -36,7 +36,7 @@ jobs:
         run: |
           for f in ui/web/*.js ui/web/components/*.js; do
             echo "Checking $f"
-            gjs -c "$(cat "$f")"
+            JS_FILE="$f" gjs -c 'const GLib = imports.gi.GLib; const bytes = GLib.file_get_contents(GLib.getenv("JS_FILE"))[1]; const src = new TextDecoder("utf-8").decode(bytes); new Function(src);'
           done
 
       - name: Shell script syntax check

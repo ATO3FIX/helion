@@ -224,6 +224,7 @@ class FallbackPHN1673Backend:
             "toast_notifications": True,
             "auto_restore_profile": True,
             "minimize_to_tray": True,
+            "auto_check_updates": True,
         }
         self._core_targets: List[int] = [
             5400 if cid in (1, 5) else (5300 if cid < 8 else 4700)
@@ -790,6 +791,7 @@ class FallbackPHN1673Backend:
                 "set_display",
                 "set_game_boost",
                 "apply_community_preset",
+                "check_app_update",
             ],
         }
 
@@ -1684,6 +1686,23 @@ class FallbackPHN1673Backend:
                 if not url.startswith("https://"):
                     return {"ok": False, "result": None, "error": "Only https:// URLs are permitted"}
                 return {"ok": True, "result": {"url": url, "launched": True, "method": "simulated"}, "error": None}
+
+            if action == "check_app_update":
+                return {
+                    "ok": True,
+                    "result": {
+                        "current_version": "3.1.0",
+                        "latest_version": "3.1.0",
+                        "update_available": False,
+                        "status": "up_to_date",
+                        "release_name": "HELION v3.1.0 — Universal Linux Hardware Command Suite",
+                        "release_notes": "Simulated update check: running latest official release.",
+                        "release_url": "https://github.com/ATO3FIX/helion/releases/tag/v3.1.0",
+                        "checked_at": round(time.time(), 1),
+                        "error": None,
+                    },
+                    "error": None,
+                }
 
             if action == "set_igpu_oc":
                 hw_min = int(self._igpu_oc["hw_min_mhz"])

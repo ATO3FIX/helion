@@ -27,7 +27,7 @@ DAEMON_DIR = REPO_ROOT / "daemon"
 HELIONCTL = DAEMON_DIR / "helionctl"
 INSTALLER = (REPO_ROOT / "packaging" / "install.sh") if (REPO_ROOT / "packaging" / "install.sh").is_file() else (REPO_ROOT / "packaging" / "install-fedora.sh")
 TESTS_DIR = REPO_ROOT / "tests"
-VERSION = "1.0.0"
+VERSION = "3.1.0"
 
 HELP_TEXT = f"""HELION v{VERSION} — Hardware Command Suite for Acer Predator Helios Neo 16 AI (PHN16-73)
 

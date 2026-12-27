@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
+from .app_updater import AppUpdateChecker
 from .bench_stress import BenchStressEngine
 from .driver_bridge import DriverBridge, FanCurveEngine, VALID_FAN_MODES
 from .driver_manager import DriverManager
@@ -46,6 +47,7 @@ DEFAULT_SETTINGS: Dict[str, Any] = {
     "toast_notifications": True,
     "auto_restore_profile": False,
     "minimize_to_tray": True,
+    "auto_check_updates": True,
 }
 
 COMMUNITY_PRESETS: Dict[str, Dict[str, Any]] = {
@@ -218,6 +220,7 @@ class HelionController:
         self.lab = HardwareLab(self.driver, self.rgb)
         self.driver_mgr = DriverManager(self.driver, self.rgb)
         self.firmware = FirmwareChecker()
+        self.app_updater = AppUpdateChecker(current_version=__version__)
         self.system_hub = SystemHub(
             self.telemetry.p_cores,
             self.telemetry.e_cores,
@@ -390,7 +393,7 @@ class HelionController:
             self._settings["animation_mode"] = str(patch["animation_mode"])
         if "startup_view" in patch and str(patch["startup_view"]) in VALID_STARTUP_VIEWS:
             self._settings["startup_view"] = str(patch["startup_view"])
-        for bkey in ("gpu_sleep_guard", "toast_notifications", "auto_restore_profile", "minimize_to_tray"):
+        for bkey in ("gpu_sleep_guard", "toast_notifications", "auto_restore_profile", "minimize_to_tray", "auto_check_updates"):
             if bkey in patch and patch[bkey] is not None:
                 self._settings[bkey] = bool(patch[bkey])
 
@@ -912,6 +915,9 @@ class HelionController:
 
         if action == "check_firmware_updates":
             return self.firmware.check_updates(refresh_lvfs=bool(p.get("refresh_lvfs", False)))
+
+        if action == "check_app_update":
+            return self.app_updater.check_for_updates()
 
         if action == "set_igpu_oc":
             return self.igpu.set_igpu_oc(

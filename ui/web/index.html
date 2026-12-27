@@ -27,7 +27,7 @@
           <path d="M15 14 L15 30 M29 14 L29 30 M15 22 L29 22" stroke="#FFB800" stroke-width="2.2" stroke-linecap="square" />
           <circle cx="22" cy="22" r="2.2" fill="#00E5FF" />
         </svg>
-        <span class="rail-version">v1.0</span>
+        <span class="rail-version">v3.1</span>
       </div>
 
       <nav class="rail-nav">
@@ -187,6 +187,18 @@
           <span class="status-badge priv" id="top-priv-badge" title="Privilege Mode">USER</span>
         </div>
       </header>
+
+      <!-- APP UPDATE NOTIFICATION BANNER (shown automatically when newer GitHub release is found) -->
+      <div class="app-update-banner hidden" id="app-update-banner" role="status" aria-live="polite">
+        <div class="app-update-banner-left">
+          <span class="upd-dot" aria-hidden="true"></span>
+          <span class="upd-banner-text mono" id="app-update-banner-text">NEW HELION UPDATE AVAILABLE</span>
+        </div>
+        <div class="app-update-banner-actions">
+          <button type="button" class="action-btn primary mini-btn" id="btn-app-update-open">VIEW RELEASE ↗</button>
+          <button type="button" class="action-btn mini-btn" id="btn-app-update-dismiss">DISMISS</button>
+        </div>
+      </div>
 
       <!-- MAIN DECK VIEWPORT -->
       <main class="deck-viewport">
@@ -2625,6 +2637,35 @@
                       <span class="led"></span><span class="thumb"></span>
                     </button>
                   </div>
+
+                  <div class="hw-switch-card">
+                    <div class="sw-info">
+                      <span class="sw-name">Check for App Updates on Startup</span>
+                      <span class="sw-desc">Silently check official ATO3FIX/helion GitHub Releases when HELION opens</span>
+                    </div>
+                    <button class="aero-toggle" id="set-toggle-autoupdate" role="switch" aria-checked="true">
+                      <span class="led"></span><span class="thumb"></span>
+                    </button>
+                  </div>
+                </div>
+              </article>
+
+              <article class="panel update-panel">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip cyan"></span>
+                    <span>SOFTWARE UPDATES</span>
+                  </div>
+                  <span class="gate-badge mono" id="upd-status-pill">READY</span>
+                </div>
+                <div class="update-card-grid mono">
+                  <div><span>CURRENT VERSION</span><strong id="upd-current-ver">v3.1.0</strong></div>
+                  <div><span>LATEST RELEASE</span><strong id="upd-latest-ver">—</strong></div>
+                </div>
+                <div class="update-card-note" id="upd-status-note">Checks https://github.com/ATO3FIX/helion/releases for new builds.</div>
+                <div class="update-card-actions">
+                  <button type="button" class="action-btn primary mini-btn" id="btn-app-update-check">CHECK NOW</button>
+                  <button type="button" class="action-btn mini-btn" id="btn-app-update-releases">OPEN RELEASES ↗</button>
                 </div>
               </article>
 
@@ -2634,14 +2675,14 @@
                     <span class="accent-pip"></span>
                     <span id="about-title" data-i18n="settings.about">ABOUT HELION // UNIVERSAL EDITION</span>
                   </div>
-                  <span class="panel-meta mono" id="about-ver">v3.0-UNIVERSAL</span>
+                  <span class="panel-meta mono" id="about-ver">v3.1.0-UNIVERSAL</span>
                 </div>
                 <div class="about-grid mono">
                   <div><span>CHASSIS</span><strong id="about-chassis">Detecting Chassis...</strong></div>
                   <div><span>MAINBOARD</span><strong id="about-board">Detecting Board &amp; BIOS...</strong></div>
                   <div><span>SILICON</span><strong id="about-cpu">Detecting Processor...</strong></div>
                   <div><span>GRAPHICS</span><strong id="about-gpu">Detecting GPUs...</strong></div>
-                  <div><span>STACK</span><strong>Fedora Linux · GTK4 + WebKit6 · helion_ec + NVML</strong></div>
+                  <div><span>STACK</span><strong>Linux · GTK4 + WebKit6 · helion_ec + NVML</strong></div>
                 </div>
               </article>
             </div>

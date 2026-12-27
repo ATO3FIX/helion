@@ -5,7 +5,7 @@
 [![Linux](https://img.shields.io/badge/Linux-Fedora%20%7C%20Arch%20%7C%20Ubuntu%20%7C%20openSUSE-51A2DA?style=flat-square&logo=linux&logoColor=white)](packaging/install.sh)
 [![Kernel](https://img.shields.io/badge/Kernel%20Driver-helion__ec%201.1.0--universal-FF5A1F?style=flat-square&logo=linux&logoColor=white)](driver/)
 [![Python](https://img.shields.io/badge/Deps-Zero%20pip%20deps-10E88A?style=flat-square)](daemon/)
-[![License](https://img.shields.io/badge/License-GPLv3%20%2F%20GPLv2-00E5FF?style=flat-square)](LICENSE)
+[![License](https://img.shields.io/badge/License-All%20Rights%20Reserved%20%2F%20GPL--2.0%20driver-00E5FF?style=flat-square)](LICENSE)
 
 > **HELION** replaces Windows-only PredatorSense / NitroSense — and goes far beyond them — with a universal out-of-tree Linux kernel driver (`helion_ec`), a zero-dependency telemetry/overclocking daemon (`heliond`), native **ENEK5130 I2C-HID RGB**, Wayland-native **NVML RTX** overclocking & V/F curve editing, **CPU/GPU Stress Tests & Benchmarks**, an **Auto-OC Scanner**, an **All-in-One System Hub**, a **BIOS & LVFS Firmware Center**, and a bespoke **GTK4 + WebKitGTK 6.0** cockpit with **3 structural UI skins × 4 color palettes**.
 
@@ -118,11 +118,11 @@ Reboot, press any key on the blue **Perform MOK management** screen, choose **En
 - [ARCHITECTURE.md](ARCHITECTURE.md) — 4-layer architecture, IPC & security boundaries
 - [CONTRACT.md](CONTRACT.md) — Kernel sysfs, `hwmon`, and daemon ↔ UI JSON schema
 - [CHANGELOG.md](CHANGELOG.md) — Release history (`v1.0.0` → `v3.1.0`)
-- [CONTRIBUTING.md](CONTRIBUTING.md) — Adding new Predator/Nitro models, translations & PRs
+- [CONTRIBUTING.md](CONTRIBUTING.md) — Reporting bugs, hardware diagnostics & sole-developer policy
 - [SECURITY.md](SECURITY.md) — Threat model & responsible vulnerability disclosure
 
 ## License
-- `driver/` kernel module: **GPL-2.0-or-later**
-- `daemon/`, `ui/`, `packaging/`, `tests/`: see [LICENSE](LICENSE) (**GPL-3.0-or-later**).
+- `driver/` kernel module: **GPL-2.0-or-later** — see [driver/LICENSE](driver/LICENSE) (required for Linux kernel `EXPORT_SYMBOL_GPL` compatibility).
+- `daemon/`, `ui/`, `packaging/`, `tests/`, docs & assets: **All Rights Reserved (Source-Available)** — see [LICENSE](LICENSE). Personal, unmodified use only; no unauthorized modification, rebranding, or redistribution.
 
-*Acer, Predator, Helios Neo, Nitro, Intel, Core Ultra, AMD, Ryzen, NVIDIA, and GeForce RTX are trademarks of their respective owners. HELION is an independent open-source community project.*
+*Copyright © 2026 ATO3FIX. HELION™ and the HELION crest logo are marks of ATO3FIX. Acer, Predator, Helios Neo, Nitro, Intel, Core Ultra, AMD, Ryzen, NVIDIA, and GeForce RTX are trademarks of their respective owners. HELION™ is an independent project not affiliated with Acer Inc.*

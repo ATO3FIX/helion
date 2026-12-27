@@ -2,7 +2,7 @@
 
 All notable changes to **HELION** are documented in this file.
 
-## [3.1.0] — 2026-12-27 (Multi-Distro Linux Release)
+## [3.1.0] — Multi-Distro Linux Release
 ### Added
 - **Universal Multi-Distro Installer (`packaging/install.sh`)**: auto-detects and installs dependencies across **Fedora / Nobara / RHEL** (`dnf`), **Arch / CachyOS / EndeavourOS / Manjaro** (`pacman`), **Ubuntu / Debian / Pop!_OS / Linux Mint** (`apt-get`), and **openSUSE Tumbleweed / Leap** (`zypper`).
 - **Multi-Distro Driver Manager (`daemon/heliond/driver_manager.py`)**: GPU driver & CUDA install/switch jobs and package detection now adapt automatically across `dnf`, `pacman`, `apt-get`, and `zypper` (with `distro_family` & `distro_name` reported in `get_driver_status`).
@@ -10,7 +10,7 @@ All notable changes to **HELION** are documented in this file.
 ### Fixed
 - Cleared `DRI_PRIME=0` notice on launch in `ui/helion_ui.py` while keeping compositing strictly pinned to Mesa iGPU.
 
-## [3.0.0] — 2026-12-27 (Universal Edition)
+## [3.0.0] — Universal Edition
 ### Added
 - **Universal Predator & Nitro Driver (`helion_ec` `1.1.0-universal`)**: expanded DMI table to 23 Intel & AMD entries (`PHN*`, `PH*`, `PT*`, `AN*`, `ANV*`) plus Generic Acer Gaming v4 WMI GUID auto-probe.
 - **Multi-Vendor CPU & GPU Support**: AMD Ryzen (`k10temp`/`zenpower`, `amd-pstate`, `cpufreq/boost`, `ryzenadj` detection), AMD Radeon (`amdgpu`), and adaptive Intel/AMD silicon die maps.
@@ -25,7 +25,7 @@ All notable changes to **HELION** are documented in this file.
 - **HELION UI waking dGPU (5W idle)**: pinned GTK4/WebKitGTK compositing strictly to Mesa iGPU (`DRI_PRIME=0`, `50_mesa.json`, Mesa Vulkan ICD).
 - **Network I/O showing 0.00 MB/s**: filtered out `lo` and virtual NICs so live Wi-Fi/Ethernet (`wlp*`/`enp*`) throughput displays accurately.
 
-## [2.1.0] — 2026-12-27
+## [2.1.0]
 ### Added
 - **BIOS & LVFS Firmware Update Center** inside the `DRIVERS` tab (`daemon/heliond/firmware_checker.py`, `packaging/firmware-manifest.json`):
   - Live DMI BIOS readout (`V1.28`, vendor, date, EC release), extensible local/optional HTTPS BIOS manifest with semantic version comparison (`up_to_date` / `update_available` / `newer_than_manifest`).
@@ -33,7 +33,7 @@ All notable changes to **HELION** are documented in this file.
   - Safe `open_url` desktop browser handler (strict `https://` validation) launching the official Acer PHN16-73 BIOS downloads page.
   - New `check_firmware_updates` action and `helionctl firmware [--refresh]` CLI command.
 
-## [2.0.0] — 2026-12-27
+## [2.0.0]
 ### Added
 - **3 Structural UI Skins (MSI Afterburner-style)** independent of the 4 color schemes: `Helion Aerospace` (default), `Cyber Rack // Afterburner` (horizontal riveted top rack), and `Stealth HUD // Floating Glass` (translucent bottom dock) — 12 unique visual combinations.
 - **All-in-One `SYSTEM` Hub**: one-click **Game Boost**, display brightness & `gdctl` refresh rate switcher, PipeWire audio command (`0–150%` volume, mute, mic, output sink), live NVMe SMART health & I/O (`nvme`/`smartctl`), network throughput, battery ETA, and top-30 process manager with 1-click **P-Core pinning**, priority boost, and kill.
@@ -45,7 +45,7 @@ All notable changes to **HELION** are documented in this file.
 ### Fixed
 - Eliminated AeroBlade fan animation stutter during 1 Hz telemetry polling by removing the `40ms` `setInterval` loop, adding a `±150 RPM` hysteresis deadband, and switching to single async `updatePlaybackRate()` commits driven independently by CPU and GPU fan RPM.
 
-## [1.2.0] — 2026-12-27
+## [1.2.0]
 ### Added
 - Native **ENEK5130 (`0CF2:5130`) I2C-HID RGB Engine** using verified 11-byte `0xA4` HID Feature Reports across all 3 physical PHN16-73 targets (`0x21` 4-Zone Keyboard, `0x65` Lid Crest, `0x83` Chassis LED), plus `Meteor`, `Twinkle`, and `Off` modes.
 - **24-Core Individual Per-Core Clock Tuner** with favored `5.4 GHz` P-Core (`P01`, `P05`) indicators.
@@ -56,7 +56,7 @@ All notable changes to **HELION** are documented in this file.
 ### Fixed
 - Fixed Chroma RGB flashing/reverting on PHN16-73 by prioritizing direct `ENEK5130` HIDraw over WMI Method 2.
 
-## [1.1.0] — 2026-12-27
+## [1.1.0]
 ### Added
 - **Max CPU & GPU Temperature Limits** (`65–105°C` CPU via hardware-native Intel DTT TCC Offset working even with Secure Boot ON; `60–87°C` GPU via NVML thresholds + RTD3-safe closed-loop thermal guard).
 - **MSI Afterburner-Style Interactive GPU V/F Curve Editor** (14 draggable voltage-bin nodes, Shift+Flatten undervolt ceiling, live operating crosshair, 4 presets).
@@ -67,7 +67,7 @@ All notable changes to **HELION** are documented in this file.
 - Fixed `power_limit_w` reporting `NoneW` on RTX 5070 Ti Mobile via `nvmlDeviceGetEnforcedPowerLimit` fallback.
 - Offscreen-cached turbine housing/rotor rendering and active-tab-scoped telemetry polling.
 
-## [1.0.1] — 2026-12-26
+## [1.0.1]
 ### Fixed
 - **Kinetic Mode Dial Snap-Back Bug** (`driver/helion_ec.h`, `helion_ec.c`): fixed Acer WMI Gaming v4 bitmasks (`ACER_MISC_SETTING_IDX_MASK = GENMASK_ULL(7, 0)`, `VAL_MASK = GENMASK_ULL(15, 8)`).
 - **RTX 5070 Ti 5W Idle Bug (RTD3 D3cold)**: isolated NVML and CUDA inside on-demand child workers with PCIe `runtime_status` checking and `20s` passive cooldown so the GPU returns to `0.0W` D3cold.
@@ -76,7 +76,7 @@ All notable changes to **HELION** are documented in this file.
 - **Auto-OC Scanner** (`daemon/heliond/oc_scanner.py`): real CUDA Driver API (`libcuda.so.1`) PTX FP32 FMA + 128 MB GDDR7 integrity kernels and 24-thread FP64 FMA C benchmark with automatic safety backoff and restore.
 - **CPU Turbo Ratio Multiplier Controls (`MSR 0x1AD` / `0x650`)**.
 
-## [1.0.0] — 2026-12-26
+## [1.0.0]
 ### Added
 - Initial release of **HELION** for **Acer Predator Helios Neo 16 AI (`PHN16-73` / `Macan_ARX`)** on Fedora Linux 45:
   - Custom DKMS kernel module `helion_ec` (`platform_profile`, `hwmon`, WMI Gaming v4 & BatteryControl sysfs, Secure Boot MOK signing scripts).

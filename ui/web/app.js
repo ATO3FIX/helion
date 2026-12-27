@@ -93,7 +93,11 @@
       toast_notifications: true,
       auto_restore_profile: true,
       minimize_to_tray: true,
+      auto_check_updates: true,
     },
+    updateInfo: null,
+    updateChecking: false,
+    updateBannerDismissed: false,
     selectedRgbZone: 0,
     rgbDraft: {
       mode: "wave",
@@ -226,6 +230,8 @@
         return `Community recipe applied: ${String(params.preset).toUpperCase()}`;
       case "check_firmware_updates":
         return "BIOS & LVFS firmware status refreshed";
+      case "check_app_update":
+        return "Checked GitHub Releases for HELION updates";
       case "open_url":
         return "Opened official support link in browser";
       case "set_igpu_oc":
@@ -1689,6 +1695,93 @@
     setSwitchById("set-toggle-autorestore", s.auto_restore_profile !== false);
     setSwitchById("set-toggle-toasts", s.toast_notifications !== false);
     setSwitchById("set-toggle-tray", s.minimize_to_tray !== false);
+    setSwitchById("set-toggle-autoupdate", s.auto_check_updates !== false);
+  }
+
+  function renderAppUpdateStatus(info, manual = false) {
+    if (!info || typeof info !== "object") return;
+    state.updateInfo = info;
+    const curVer = info.current_version ? `v${String(info.current_version).replace(/^v/i, "")}` : "v3.1.0";
+    const latVer = info.latest_version ? `v${String(info.latest_version).replace(/^v/i, "")}` : "—";
+    setText("upd-current-ver", curVer);
+    setText("upd-latest-ver", latVer);
+
+    const pill = document.getElementById("upd-status-pill");
+    const status = String(info.status || "offline");
+    if (pill) {
+      if (status === "update_available") {
+        setText("upd-status-pill", "UPDATE AVAILABLE");
+        pill.className = "gate-badge mono warn";
+      } else if (status === "up_to_date") {
+        setText("upd-status-pill", "UP TO DATE");
+        pill.className = "gate-badge mono ok";
+      } else if (status === "dev_ahead") {
+        setText("upd-status-pill", "DEV BUILD");
+        pill.className = "gate-badge mono ok";
+      } else {
+        setText("upd-status-pill", "OFFLINE");
+        pill.className = "gate-badge mono";
+      }
+    }
+
+    const noteEl = document.getElementById("upd-status-note");
+    if (noteEl) {
+      if (status === "update_available") {
+        noteEl.textContent = `${info.release_name || latVer} is available on GitHub Releases.`;
+      } else if (status === "up_to_date") {
+        noteEl.textContent = `You are running the latest official HELION release (${curVer}).`;
+      } else if (status === "dev_ahead") {
+        noteEl.textContent = `Local build (${curVer}) is newer than latest public release (${latVer}).`;
+      } else {
+        noteEl.textContent = info.error ? `Could not reach GitHub (${info.error}).` : "Offline — unable to check GitHub Releases right now.";
+      }
+    }
+
+    const banner = document.getElementById("app-update-banner");
+    if (banner) {
+      const showBanner = Boolean(info.update_available) && !state.updateBannerDismissed;
+      banner.classList.toggle("hidden", !showBanner);
+      if (showBanner) {
+        setText("app-update-banner-text", `NEW HELION UPDATE AVAILABLE: ${latVer}${info.release_name ? " — " + info.release_name : ""}`);
+      }
+    }
+
+    if (manual) {
+      if (status === "update_available") {
+        toast(`HELION ${latVer} is available on GitHub!`, "warn");
+      } else if (status === "up_to_date") {
+        toast(`HELION ${curVer} is up to date.`, "ok");
+      } else if (status === "dev_ahead") {
+        toast(`Running pre-release / dev build ${curVer}.`, "ok");
+      } else {
+        toast("Update check offline — could not reach GitHub.", "warn");
+      }
+    }
+  }
+
+  async function checkForAppUpdates(manual = false) {
+    if (state.updateChecking) return;
+    state.updateChecking = true;
+    const btn = document.getElementById("btn-app-update-check");
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "CHECKING...";
+    }
+    try {
+      const res = await apiAction("check_app_update", {}, true);
+      if (res && res.ok && res.result) {
+        if (manual) state.updateBannerDismissed = false;
+        renderAppUpdateStatus(res.result, manual);
+      } else if (manual) {
+        toast((res && res.error) || "Update check failed", "warn");
+      }
+    } finally {
+      state.updateChecking = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "CHECK NOW";
+      }
+    }
   }
 
   // ==========================================================================
@@ -3524,6 +3617,20 @@
     onClick("set-toggle-autorestore", () => persistSettings({ auto_restore_profile: !(state.settings.auto_restore_profile !== false) }));
     onClick("set-toggle-toasts", () => persistSettings({ toast_notifications: !(state.settings.toast_notifications !== false) }));
     onClick("set-toggle-tray", () => persistSettings({ minimize_to_tray: !(state.settings.minimize_to_tray !== false) }));
+    onClick("set-toggle-autoupdate", () => persistSettings({ auto_check_updates: !(state.settings.auto_check_updates !== false) }));
+    onClick("btn-app-update-check", () => checkForAppUpdates(true));
+    onClick("btn-app-update-open", () => {
+      const url = (state.updateInfo && state.updateInfo.release_url) || "https://github.com/ATO3FIX/helion/releases";
+      apiAction("open_url", { url });
+    });
+    onClick("btn-app-update-releases", () => {
+      apiAction("open_url", { url: "https://github.com/ATO3FIX/helion/releases" });
+    });
+    onClick("btn-app-update-dismiss", () => {
+      state.updateBannerDismissed = true;
+      const b = document.getElementById("app-update-banner");
+      if (b) b.classList.add("hidden");
+    });
     onClick("btn-settings-reset", () => {
       persistSettings({
         theme: "obsidian-solar",
@@ -3537,6 +3644,7 @@
         toast_notifications: true,
         auto_restore_profile: true,
         minimize_to_tray: true,
+        auto_check_updates: true,
       });
       toast("Preferences restored to defaults", "ok");
     });
@@ -4108,6 +4216,13 @@
     if (!boot) {
       await Promise.all([pollTelemetry(), loadAppState(), loadHardwareLab()]);
     }
+
+    // Silent GitHub Releases update check shortly after first paint
+    setTimeout(() => {
+      if (state.settings.auto_check_updates !== false) {
+        checkForAppUpdates(false);
+      }
+    }, 1500);
   }
 
   document.addEventListener("DOMContentLoaded", init);

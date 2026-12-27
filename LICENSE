@@ -1,37 +1,67 @@
-HELION Licensing Overview
-==========================
+HELION™ Software License — All Rights Reserved (Source-Available)
+================================================================
 
-This repository contains two components with compatible copyleft licenses:
+Copyright (c) 2026 ATO3FIX. All rights reserved.
 
-1. **Kernel Module (`driver/`)** — Licensed under **GPL-2.0-or-later**
-   (`SPDX-License-Identifier: GPL-2.0-or-later`), as required for Linux kernel
-   modules interfacing with `EXPORT_SYMBOL_GPL` symbols.
+This repository contains two separately licensed components:
 
-2. **Daemon, CLI, UI & Packaging (`daemon/`, `ui/`, `packaging/`, `tests/`)** —
-   Proposed default license: **GNU General Public License v3.0 or later
-   (GPL-3.0-or-later)** — replace this placeholder with the full official
-   GPL-3.0 text from https://www.gnu.org/licenses/gpl-3.0.txt before your
-   first public GitHub push (or swap if you choose another license).
+1. **Application, Daemon, UI, Packaging & Assets**
+   (`daemon/`, `ui/`, `packaging/`, `tests/`, `docs/`, `helion`, and all
+   non-kernel documentation, branding, and media files)
+   — Licensed under the **All Rights Reserved (Source-Available)** terms below.
+
+2. **Linux Kernel Module (`driver/`)**
+   — Licensed separately under **GPL-2.0-or-later** (`SPDX-License-Identifier:
+   GPL-2.0-or-later`) as required for Linux kernel modules interfacing with
+   `EXPORT_SYMBOL_GPL` symbols. See [`driver/LICENSE`](driver/LICENSE) for the
+   kernel module license terms.
 
 ---------------------------------------------------------------------------
+1. GRANT OF PERSONAL USE
+---------------------------------------------------------------------------
+Subject to your compliance with these terms, ATO3FIX grants you a limited,
+non-exclusive, non-transferable, revocable license to:
 
-                    GNU GENERAL PUBLIC LICENSE
-                       Version 3, 29 June 2007
+- View and inspect the source code in this repository.
+- Download, compile, install, and run **unmodified** copies of HELION on
+  your own personal hardware for lawful personal, non-commercial use.
 
- Copyright (C) 2026 HELION Contributors
+---------------------------------------------------------------------------
+2. RESTRICTIONS
+---------------------------------------------------------------------------
+Without prior written permission from ATO3FIX, you may **NOT**:
 
- Everyone is permitted to copy and distribute verbatim copies
- of this license document, but changing it is not allowed.
+- Modify, adapt, alter, patch, translate, or create derivative works based
+  on the application, daemon, UI, packaging, or visual assets.
+- Redistribute, sublicense, publish, sell, rent, lease, or host modified or
+  rebranded copies or forks of the software (in source or binary form).
+- Use the software or its source code for any commercial product or service.
+- Remove, obscure, or alter any copyright, trademark, license, or attribution
+  notice in any file or interface.
 
- This program is free software: you can redistribute it and/or modify
- it under the terms of the GNU General Public License as published by
- the Free Software Foundation, either version 3 of the License, or
- (at your option) any later version.
+Official releases are maintained solely by ATO3FIX at:
+https://github.com/ATO3FIX/helion
 
- This program is distributed in the hope that it will be useful,
- but WITHOUT ANY WARRANTY; without even the implied warranty of
- MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- GNU General Public License for more details.
+---------------------------------------------------------------------------
+3. TRADEMARK & BRANDING NOTICE
+---------------------------------------------------------------------------
+"HELION", "HELION™", the HELION crest logo, and associated visual identities
+are proprietary marks of ATO3FIX. Nothing in this license grants any right,
+title, or interest in any trademark, service mark, logo, or brand name of
+ATO3FIX. Unauthorized use, rebranding, or misrepresentation of modified
+builds as official HELION software is strictly prohibited.
 
- You should have received a copy of the GNU General Public License
- along with this program.  If not, see <https://www.gnu.org/licenses/>.
+---------------------------------------------------------------------------
+4. WARRANTY DISCLAIMER & LIMITATION OF LIABILITY
+---------------------------------------------------------------------------
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. HARDWARE CONTROL,
+OVERCLOCKING, VOLTAGE, THERMAL, AND FAN MODIFICATIONS CARRY INHERENT RISK.
+IN NO EVENT SHALL ATO3FIX BE LIABLE FOR ANY CLAIM, DAMAGES, HARDWARE DAMAGE,
+DATA LOSS, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR
+OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE
+USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+For licensing inquiries or written permission requests, contact ATO3FIX via
+https://github.com/ATO3FIX/helion.

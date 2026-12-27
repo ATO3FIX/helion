@@ -34,7 +34,7 @@ from urllib.parse import urlparse
 # Pin HELION UI GTK4/WebKitGTK compositing strictly to Mesa iGPU so NVIDIA GLVND
 # (10_nvidia.json) never opens /dev/nvidia0 and wakes the discrete GPU from 0.0W D3cold.
 if "--mock" not in sys.argv:
-    os.environ.setdefault("DRI_PRIME", "0")
+    os.environ.pop("DRI_PRIME", None)
     os.environ.setdefault("__NV_PRIME_RENDER_OFFLOAD", "0")
     os.environ.setdefault("__GLX_VENDOR_LIBRARY_NAME", "mesa")
     if os.path.exists("/usr/share/glvnd/egl_vendor.d/50_mesa.json"):

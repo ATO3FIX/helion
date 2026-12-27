@@ -2,6 +2,14 @@
 
 All notable changes to **HELION** are documented in this file.
 
+## [3.1.0] — 2026-12-27 (Multi-Distro Linux Release)
+### Added
+- **Universal Multi-Distro Installer (`packaging/install.sh`)**: auto-detects and installs dependencies across **Fedora / Nobara / RHEL** (`dnf`), **Arch / CachyOS / EndeavourOS / Manjaro** (`pacman`), **Ubuntu / Debian / Pop!_OS / Linux Mint** (`apt-get`), and **openSUSE Tumbleweed / Leap** (`zypper`).
+- **Multi-Distro Driver Manager (`daemon/heliond/driver_manager.py`)**: GPU driver & CUDA install/switch jobs and package detection now adapt automatically across `dnf`, `pacman`, `apt-get`, and `zypper` (with `distro_family` & `distro_name` reported in `get_driver_status`).
+
+### Fixed
+- Cleared `DRI_PRIME=0` notice on launch in `ui/helion_ui.py` while keeping compositing strictly pinned to Mesa iGPU.
+
 ## [3.0.0] — 2026-12-27 (Universal Edition)
 ### Added
 - **Universal Predator & Nitro Driver (`helion_ec` `1.1.0-universal`)**: expanded DMI table to 23 Intel & AMD entries (`PHN*`, `PH*`, `PT*`, `AN*`, `ANV*`) plus Generic Acer Gaming v4 WMI GUID auto-probe.

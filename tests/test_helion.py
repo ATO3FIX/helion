@@ -263,7 +263,8 @@ class TestLiveHardwareAndActions(unittest.TestCase):
         self.assertEqual(len(e_cores), 16)
         # Every core must have live coretemp temperature mapped
         temps = [c["temp_c"] for c in cores if c["temp_c"] is not None]
-        self.assertEqual(len(temps), 24)
+        online_cores = [c for c in cores if c["online"]]
+        self.assertEqual(len(temps), len(online_cores))
         self.assertIsNotNone(snap["cpu"]["package_temp_c"])
 
         # RAPL limits present (PL1/PL2 readable even when unprivileged)

@@ -51,10 +51,86 @@ def _check_service_active(name: str) -> str:
     return "unknown"
 
 
+def _detect_distro() -> Tuple[str, str]:
+    """Detect Linux distro family ('fedora'|'arch'|'debian'|'opensuse'|'unknown') and display name."""
+    os_id = ""
+    os_like = ""
+    pretty = "Linux"
+    try:
+        for raw in Path("/etc/os-release").read_text(encoding="utf-8", errors="ignore").splitlines():
+            if raw.startswith("ID="):
+                os_id = raw.split("=", 1)[1].strip().strip('"').lower()
+            elif raw.startswith("ID_LIKE="):
+                os_like = raw.split("=", 1)[1].strip().strip('"').lower()
+            elif raw.startswith("PRETTY_NAME="):
+                pretty = raw.split("=", 1)[1].strip().strip('"')
+    except OSError:
+        pass
+    tokens = f" {os_id} {os_like} "
+    if any(k in tokens for k in (" fedora ", " rhel ", " centos ", " nobara ", " bazzite ", " rocky ", " almalinux ")):
+        return "fedora", pretty
+    if any(k in tokens for k in (" arch ", " cachyos ", " endeavouros ", " manjaro ", " garuda ", " steamos ")):
+        return "arch", pretty
+    if any(k in tokens for k in (" ubuntu ", " debian ", " pop ", " linuxmint ", " elementary ", " zorin ", " kali ")):
+        return "debian", pretty
+    if any(k in tokens for k in (" opensuse ", " suse ", " opensuse-tumbleweed ", " opensuse-leap ")):
+        return "opensuse", pretty
+    if shutil.which("dnf"):
+        return "fedora", pretty
+    if shutil.which("pacman"):
+        return "arch", pretty
+    if shutil.which("apt-get"):
+        return "debian", pretty
+    if shutil.which("zypper"):
+        return "opensuse", pretty
+    return "unknown", pretty
+
+
+def _query_installed_packages(family: str) -> Tuple[List[str], bool]:
+    """Query installed GPU/CUDA/helion packages across rpm, pacman, or dpkg."""
+    installed_pkgs: List[str] = []
+    rpmfusion_enabled = False
+    keywords = ("nvidia", "cuda", "akmod", "helion")
+
+    if shutil.which("rpm"):
+        rc_r, out_r = _run_cmd_short(["rpm", "-qa"], timeout=3.0)
+        if rc_r == 0 and out_r:
+            for pkg in sorted(out_r.splitlines()):
+                low = pkg.lower()
+                if any(k in low for k in keywords):
+                    installed_pkgs.append(pkg.strip())
+                if "rpmfusion-nonfree" in low:
+                    rpmfusion_enabled = True
+    elif shutil.which("pacman"):
+        rc_p, out_p = _run_cmd_short(["pacman", "-Q"], timeout=3.0)
+        if rc_p == 0 and out_p:
+            for pkg in sorted(out_p.splitlines()):
+                if any(k in pkg.lower() for k in keywords):
+                    installed_pkgs.append(pkg.strip())
+    elif shutil.which("dpkg-query"):
+        rc_d, out_d = _run_cmd_short(["dpkg-query", "-W", "-f=${Package}-${Version}\n"], timeout=3.0)
+        if rc_d == 0 and out_d:
+            for pkg in sorted(out_d.splitlines()):
+                if any(k in pkg.lower() for k in keywords):
+                    installed_pkgs.append(pkg.strip())
+
+    if family == "fedora" and not rpmfusion_enabled:
+        repos_dir = Path("/etc/yum.repos.d")
+        if repos_dir.is_dir():
+            for rf in repos_dir.glob("*rpmfusion*nonfree*.repo"):
+                txt = read_text(rf, "") or ""
+                if "enabled=1" in txt:
+                    rpmfusion_enabled = True
+                    break
+
+    return installed_pkgs, rpmfusion_enabled
+
+
 # Strict allowlisted job catalog (ZERO arbitrary user shell injection!)
 # Each entry: (label, requires_reboot, list_of_argv_steps)
 def _build_job_steps(job_id: str) -> Tuple[str, bool, List[List[str]]]:
     kver = platform.release()
+    family, _pretty = _detect_distro()
     repo_root = Path(__file__).resolve().parent.parent.parent
     sign_mok = repo_root / "packaging" / "sign-mok.sh"
     udev_src = repo_root / "packaging" / "99-helion.rules"
@@ -83,6 +159,12 @@ def _build_job_steps(job_id: str) -> Tuple[str, bool, List[List[str]]]:
         )
 
     if job_id == "install_nvidia_open":
+        if family == "arch":
+            return ("Install NVIDIA Open DKMS Driver (pacman)", True, [["pacman", "-S", "--noconfirm", "nvidia-open-dkms", "nvidia-utils"], ["mkinitcpio", "-P"]])
+        if family == "debian":
+            return ("Install NVIDIA Open Driver (apt)", True, [["apt-get", "update"], ["apt-get", "install", "-y", "nvidia-open"], ["update-initramfs", "-u"]])
+        if family == "opensuse":
+            return ("Install NVIDIA Open Driver (zypper)", True, [["zypper", "--non-interactive", "install", "-y", "nvidia-open-driver-G06-signed-kmp-default"], ["dracut", "--regenerate-all", "--force"]])
         return (
             "Install NVIDIA Official Open Kernel Driver (akmod-nvidia-open)",
             True,
@@ -94,6 +176,12 @@ def _build_job_steps(job_id: str) -> Tuple[str, bool, List[List[str]]]:
         )
 
     if job_id == "install_nvidia_proprietary":
+        if family == "arch":
+            return ("Install NVIDIA Proprietary DKMS Driver (pacman)", True, [["pacman", "-S", "--noconfirm", "nvidia-dkms", "nvidia-utils"], ["mkinitcpio", "-P"]])
+        if family == "debian":
+            return ("Install NVIDIA Proprietary Driver (apt)", True, [["apt-get", "update"], ["apt-get", "install", "-y", "nvidia-driver"], ["update-initramfs", "-u"]])
+        if family == "opensuse":
+            return ("Install NVIDIA Proprietary Driver (zypper)", True, [["zypper", "--non-interactive", "install", "-y", "nvidia-driver-G06-kmp-default"], ["dracut", "--regenerate-all", "--force"]])
         return (
             "Install NVIDIA Proprietary Kernel Driver (akmod-nvidia)",
             True,
@@ -105,6 +193,12 @@ def _build_job_steps(job_id: str) -> Tuple[str, bool, List[List[str]]]:
         )
 
     if job_id == "switch_nouveau":
+        if family == "arch":
+            return ("Switch to Open-Source Nouveau Driver (pacman)", True, [["pacman", "-Rns", "--noconfirm", "nvidia-open-dkms", "nvidia-dkms"], ["mkinitcpio", "-P"]])
+        if family == "debian":
+            return ("Switch to Open-Source Nouveau Driver (apt)", True, [["apt-get", "remove", "-y", "nvidia-*"], ["update-initramfs", "-u"]])
+        if family == "opensuse":
+            return ("Switch to Open-Source Nouveau Driver (zypper)", True, [["zypper", "--non-interactive", "remove", "-y", "nvidia-open-driver-G06-signed-kmp-default", "nvidia-driver-G06-kmp-default"], ["dracut", "--regenerate-all", "--force"]])
         return (
             "Switch to Open-Source Nouveau Driver",
             True,
@@ -115,6 +209,12 @@ def _build_job_steps(job_id: str) -> Tuple[str, bool, List[List[str]]]:
         )
 
     if job_id == "install_cuda":
+        if family == "arch":
+            return ("Install NVIDIA CUDA Runtime (pacman)", False, [["pacman", "-S", "--noconfirm", "cuda"]])
+        if family == "debian":
+            return ("Install NVIDIA CUDA Toolkit (apt)", False, [["apt-get", "update"], ["apt-get", "install", "-y", "nvidia-cuda-toolkit"]])
+        if family == "opensuse":
+            return ("Install NVIDIA CUDA Compute (zypper)", False, [["zypper", "--non-interactive", "install", "-y", "nvidia-compute-G06"]])
         return (
             "Install NVIDIA CUDA & Compute Runtime Libraries",
             False,
@@ -287,26 +387,8 @@ class DriverManager:
         else:
             active_driver = "none"
 
-        installed_pkgs: List[str] = []
-        rpmfusion_enabled = False
-        if shutil.which("rpm"):
-            rc_r, out_r = _run_cmd_short(["rpm", "-qa"], timeout=3.0)
-            if rc_r == 0 and out_r:
-                for pkg in sorted(out_r.splitlines()):
-                    low = pkg.lower()
-                    if any(k in low for k in ("nvidia", "cuda", "akmod", "helion")):
-                        installed_pkgs.append(pkg.strip())
-                    if "rpmfusion-nonfree" in low:
-                        rpmfusion_enabled = True
-
-        if not rpmfusion_enabled:
-            repos_dir = Path("/etc/yum.repos.d")
-            if repos_dir.is_dir():
-                for rf in repos_dir.glob("*rpmfusion*nonfree*.repo"):
-                    txt = read_text(rf, "") or ""
-                    if "enabled=1" in txt:
-                        rpmfusion_enabled = True
-                        break
+        distro_family, distro_name = _detect_distro()
+        installed_pkgs, rpmfusion_enabled = _query_installed_packages(distro_family)
 
         cuda_installed = (
             os.path.exists("/lib64/libcuda.so.1")
@@ -392,6 +474,8 @@ class DriverManager:
         )
 
         return {
+            "distro_family": distro_family,
+            "distro_name": distro_name,
             "ec_driver": ec_driver,
             "gpu_driver": gpu_driver,
             "system_drivers": system_drivers,

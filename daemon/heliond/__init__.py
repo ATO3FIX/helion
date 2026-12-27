@@ -4,7 +4,7 @@ Targeted for Acer Predator Helios Neo 16 AI (PHN16-73, Macan_ARX, BIOS V1.28)
 on Fedora Linux 45 (Python 3.15).
 """
 
-__version__ = "3.2.1"
+__version__ = "3.2.2"
 __all__ = ["__version__", "HelionController", "HelionClient"]
 
 

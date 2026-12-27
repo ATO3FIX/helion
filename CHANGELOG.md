@@ -2,6 +2,12 @@
 
 All notable changes to **HELION** are documented in this file.
 
+## [3.2.2] — Dedicated OC Playbooks Tab
+### Added
+- **Dedicated `OC → PLAYBOOKS` Sub-Tab**: surfaced the multi-hardware CPU & GPU Tuning Playbooks (auto-detected Intel & AMD CPU and NVIDIA & AMD GPU profiles with one-click recipes) directly inside **Overclocking Studio** right next to `BASIC`.
+- **Quick Jump from `OC → BASIC`**: added a `CPU / GPU PLAYBOOKS →` button next to the active preset indicator so users spot tuned recipes immediately.
+- **Two-Way Sync**: profile selectors, tuning notes, and recipe buttons stay synchronized between `OC → PLAYBOOKS` and `Manual → Hardware Playbooks`.
+
 ## [3.2.1] — Multi-Distro Native Installers & Thermal-Paced Auto-OC
 ### Added
 - **Downloadable Installers on GitHub Releases**: added ready-to-install packages for every major Linux family (`helion-3.2.1-1.fedora.noarch.rpm` for Fedora/Nobara/RHEL, `helion-3.2.1-1.opensuse.noarch.rpm` for openSUSE, `helion_3.2.1-1_all.deb` for Ubuntu/Debian/Pop!_OS/Linux Mint, `helion-3.2.1-1-any.pkg.tar.zst` for Arch/CachyOS/EndeavourOS/Manjaro, universal self-extracting `helion-3.2.1-linux-installer.run`, and `SHA256SUMS.txt`).

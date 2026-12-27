@@ -117,6 +117,44 @@ class FallbackPHN1673Backend:
                 "can_write": True,
                 "reason": "Simulated unlocked MSR / FIVR OC Mailbox (0x150)",
             },
+            "uncore_oc": {
+                "ring_min_ratio": 8,
+                "ring_max_ratio": 44,
+                "ring_mv": 0,
+                "sa_mv": 0,
+                "igpu_mv": 0,
+            },
+        }
+        self._igpu_oc: Dict[str, Any] = {
+            "available": True,
+            "vendor": "intel",
+            "driver": "i915/xe",
+            "cur_mhz": 400,
+            "min_mhz": 300,
+            "max_mhz": 2000,
+            "boost_mhz": 2000,
+            "hw_min_mhz": 300,
+            "hw_max_mhz": 2000,
+        }
+        self._bench_stress: Dict[str, Any] = {
+            "running": False,
+            "target": "cpu",
+            "mode": "benchmark",
+            "phase": "idle",
+            "elapsed_sec": 0.0,
+            "duration_sec": 30,
+            "progress_pct": 0.0,
+            "live": {
+                "score_rate": 0.0,
+                "unit": "GFLOP/s",
+                "clock_mhz": 0,
+                "temp_c": 0.0,
+                "power_w": 0.0,
+                "checksum_ok": True,
+                "errors": 0,
+            },
+            "result": None,
+            "logs": ["[BENCH/STRESS] Ready. Select CPU or GPU Benchmark / Continuous Stress."],
         }
         self._oc_scan: Dict[str, Any] = {
             "running": False,
@@ -496,6 +534,7 @@ class FallbackPHN1673Backend:
                 },
                 "cpu": {
                     "model": "Intel(R) Core(TM) Ultra 9 275HX",
+                    "vendor": "intel",
                     "usage_percent": avg_usage,
                     "package_temp_c": round(pkg_temp, 1),
                     "avg_freq_mhz": avg_freq,
@@ -585,7 +624,10 @@ class FallbackPHN1673Backend:
                     "battery_status": "Not charging"
                     if self._toggles["battery_limiter"]
                     else "Charging",
-                    "battery_power_w": 0.0 if self._toggles["battery_limiter"] else 18.4,
+                    "state_label": "AC Bypass" if self._toggles["battery_limiter"] else "Charging",
+                    "battery_power_w": 0.0 if self._toggles["battery_limiter"] else 28.4,
+                    "signed_power_w": 0.0 if self._toggles["battery_limiter"] else 28.4,
+                    "psys_w": psys_w,
                     "battery_voltage_v": 15.84,
                     "battery_health_pct": 99.1,
                     "battery_cycles": 14,
@@ -640,7 +682,9 @@ class FallbackPHN1673Backend:
                 "throttle_reasons": [] if sleeping else throttles,
                 "throttle_bitmask": "0x0",
                 "vf_curve": copy.deepcopy(self._vf_curve),
+                "gpu_wake_processes": [] if sleeping else [{"pid": 3420, "name": "vulkan-bench"}],
             },
+            "igpu_oc": copy.deepcopy(self._igpu_oc),
             "temp_limits": copy.deepcopy(self._temp_limits),
             "cpu": {
                 "pl1_w": self._rapl["pl1_w"],
@@ -648,6 +692,7 @@ class FallbackPHN1673Backend:
                 "pl4_w": self._rapl["pl4_w"],
                 "tau_s": self._rapl["tau_s"],
                 "mmio_pl1_w": self._rapl["pl1_w"],
+                "uncore_oc": copy.deepcopy(self._cpu_oc["uncore_oc"]),
                 "mmio_pl2_w": self._rapl["pl2_w"],
                 "hwp_dynamic_boost": self._cpu_oc["hwp_dynamic_boost"],
                 "min_perf_pct": self._cpu_oc["min_perf_pct"],
@@ -1523,8 +1568,27 @@ class FallbackPHN1673Backend:
                             {"device": "/dev/nvme0n1", "model": "Micron 3400 1TB Gen4", "temp_c": 37.0, "health_pct": 99, "wear_pct": 1, "power_on_hours": 412, "data_written_tb": 8.4, "read_mb_s": 14.2, "write_mb_s": 6.1},
                             {"device": "/dev/nvme1n1", "model": "WD_BLACK SN850X 2TB", "temp_c": 32.0, "health_pct": 100, "wear_pct": 0, "power_on_hours": 288, "data_written_tb": 4.2, "read_mb_s": 1.8, "write_mb_s": 0.4},
                         ],
-                        "network": {"interface": "wlp0s20f3", "link_up": True, "rx_mb_s": 3.42, "tx_mb_s": 0.86},
-                        "battery_eta": {"status": "Not charging", "percent": 80, "minutes_remaining": None, "label": "AC Plugged · 80% Guard"},
+                        "network": {
+                            "interface": "wlp128s20f3",
+                            "link_up": True,
+                            "link_state": "up",
+                            "rx_kb_s": 1842.4,
+                            "tx_kb_s": 428.6,
+                            "rx_mb_s": 1.80,
+                            "tx_mb_s": 0.42,
+                        },
+                        "battery_eta": {
+                            "status": "Not charging" if self._toggles["battery_limiter"] else "Charging",
+                            "state_label": "AC Bypass" if self._toggles["battery_limiter"] else "Charging",
+                            "percent": 80 if self._toggles["battery_limiter"] else 96,
+                            "battery_power_w": 0.0 if self._toggles["battery_limiter"] else 28.4,
+                            "signed_power_w": 0.0 if self._toggles["battery_limiter"] else 28.4,
+                            "psys_w": 32.6,
+                            "minutes_remaining": None,
+                            "formatted": "AC Bypass (80% Held)" if self._toggles["battery_limiter"] else "18m to Full",
+                            "label": "AC Bypass · 80% Guard",
+                        },
+                        "gpu_wake_processes": [],
                         "game_boost": {
                             "enabled": self._game_boost,
                             "previous_profile": "balanced",
@@ -1591,6 +1655,9 @@ class FallbackPHN1673Backend:
                             "manifest_notes": "Verified baseline BIOS for PHN16-73 (Macan_ARX) with Acer WMI Gaming v4 and ENEK5130 I2C-HID RGB.",
                             "status": "up_to_date",
                             "official_acer_url": "https://www.acer.com/us-en/support/product-support/PHN16-73/downloads",
+                            "bios_attributes_supported": False,
+                            "bios_attributes_count": 0,
+                            "bios_attributes_note": "Acer InsydeH2O BIOS does not expose /sys/class/firmware-attributes WMI knobs.",
                         },
                         "lvfs": {
                             "available": True,
@@ -1617,6 +1684,121 @@ class FallbackPHN1673Backend:
                 if not url.startswith("https://"):
                     return {"ok": False, "result": None, "error": "Only https:// URLs are permitted"}
                 return {"ok": True, "result": {"url": url, "launched": True, "method": "simulated"}, "error": None}
+
+            if action == "set_igpu_oc":
+                hw_min = int(self._igpu_oc["hw_min_mhz"])
+                hw_max = int(self._igpu_oc["hw_max_mhz"])
+                mn = max(hw_min, min(hw_max, int(params.get("min_mhz", self._igpu_oc["min_mhz"]))))
+                mx = max(mn, min(hw_max, int(params.get("max_mhz", self._igpu_oc["max_mhz"]))))
+                bst = max(mn, min(hw_max, int(params.get("boost_mhz", self._igpu_oc["boost_mhz"]))))
+                self._igpu_oc["min_mhz"] = mn
+                self._igpu_oc["max_mhz"] = mx
+                self._igpu_oc["boost_mhz"] = bst
+                return {"ok": True, "result": copy.deepcopy(self._igpu_oc), "error": None}
+
+            if action == "set_uncore_oc":
+                if not params.get("confirm"):
+                    return {"ok": False, "result": None, "error": "Uncore OC requires confirm=true"}
+                u = self._cpu_oc["uncore_oc"]
+                if "ring_min_ratio" in params and params["ring_min_ratio"] is not None:
+                    u["ring_min_ratio"] = max(8, min(50, int(params["ring_min_ratio"])))
+                if "ring_max_ratio" in params and params["ring_max_ratio"] is not None:
+                    u["ring_max_ratio"] = max(u["ring_min_ratio"], min(52, int(params["ring_max_ratio"])))
+                for k, vkey in (("ring_mv", "ring_cache"), ("sa_mv", "system_agent"), ("igpu_mv", "igpu")):
+                    if k in params and params[k] is not None:
+                        val = max(-150, min(50, int(params[k])))
+                        u[k] = val
+                        self._cpu_oc["voltage_offsets_mv"][vkey] = val
+                return {"ok": True, "result": copy.deepcopy(u), "error": None}
+
+            if action == "start_bench_stress":
+                tgt = str(params.get("target", "cpu")).lower()
+                mode = str(params.get("mode", "benchmark")).lower()
+                dur = int(params.get("duration_sec", 30))
+                if tgt == "gpu":
+                    self._bench_stress = {
+                        "running": False,
+                        "target": "gpu",
+                        "mode": mode,
+                        "phase": "complete",
+                        "elapsed_sec": 20.0,
+                        "duration_sec": dur,
+                        "progress_pct": 100.0,
+                        "live": {
+                            "score_rate": 39.4,
+                            "unit": "TFLOP/s",
+                            "clock_mhz": 2685,
+                            "temp_c": 74.2,
+                            "power_w": 138.6,
+                            "checksum_ok": True,
+                            "errors": 0,
+                        },
+                        "result": {
+                            "gpu_score": 18420,
+                            "compute_tflops": 39.42,
+                            "vram_gb_s": 648.5,
+                            "peak_clock_mhz": 2685,
+                            "peak_temp_c": 74.2,
+                            "peak_power_w": 138.6,
+                            "checksum_ok": True,
+                        },
+                        "logs": [
+                            "[BENCH] Spawned isolated CUDA PTX worker (FP32 FMA + 128MB GDDR7 stream)...",
+                            "[BENCH] Phase 1: Compute 39.42 TFLOP/s @ 2685 MHz (74.2°C, 138.6W) — checksum OK",
+                            "[BENCH] Phase 2: VRAM Bandwidth 648.5 GB/s — bitwise checksum PASS",
+                            "[BENCH] Worker exited cleanly -> GPU returned to 0.0W D3cold.",
+                        ],
+                    }
+                else:
+                    self._bench_stress = {
+                        "running": False,
+                        "target": "cpu",
+                        "mode": mode,
+                        "phase": "complete",
+                        "elapsed_sec": 25.0,
+                        "duration_sec": dur,
+                        "progress_pct": 100.0,
+                        "live": {
+                            "score_rate": 812.6,
+                            "unit": "GFLOP/s",
+                            "clock_mhz": 5020,
+                            "temp_c": 84.5,
+                            "power_w": 132.4,
+                            "checksum_ok": True,
+                            "errors": 0,
+                        },
+                        "result": {
+                            "single_score": 2345,
+                            "multi_score": 34820,
+                            "peak_gflops": 812.6,
+                            "avg_clock_mhz": 5020,
+                            "peak_temp_c": 84.5,
+                            "avg_power_w": 132.4,
+                            "throttled": False,
+                            "checksum_ok": True,
+                        },
+                        "logs": [
+                            "[BENCH] Compiled native C AVX2/FMA kernel (-O3 -march=native -pthread)...",
+                            "[BENCH] Phase 1 (1T): Single-Core Score 2345 @ 5400 MHz (64.2°C) — checksum OK",
+                            "[BENCH] Phase 2 (24T): Multi-Core Score 34820 · 812.6 GFLOP/s @ 5020 MHz (84.5°C, 132.4W)",
+                            "[BENCH] Complete: 0 errors, bitwise checksum PASS.",
+                        ],
+                    }
+                return {"ok": True, "result": copy.deepcopy(self._bench_stress), "error": None}
+
+            if action == "stop_bench_stress":
+                self._bench_stress["running"] = False
+                self._bench_stress["phase"] = "stopped"
+                self._bench_stress["logs"].append("[BENCH/STRESS] Stopped by user.")
+                return {"ok": True, "result": copy.deepcopy(self._bench_stress), "error": None}
+
+            if action == "get_bench_stress_status":
+                return {"ok": True, "result": copy.deepcopy(self._bench_stress), "error": None}
+
+            if action == "reboot_to_uefi":
+                if not params.get("confirm"):
+                    return {"ok": False, "result": None, "error": "reboot_to_uefi requires confirm=true"}
+                return {"ok": True, "result": {"scheduled": True, "command": "systemctl reboot --firmware-setup (simulated)"}, "error": None}
 
             return {"ok": False, "result": None, "error": f"Unknown action: {action}"}
 

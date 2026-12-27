@@ -20,6 +20,75 @@ from .sysfs_utils import HardwareAccessError, is_privileged, read_int, read_text
 
 PROTECTED_PROCESS_NAMES = {"systemd", "init", "heliond", "dbus-daemon", "dbus-broker"}
 
+VIRTUAL_NET_PREFIXES = (
+    "lo",
+    "docker",
+    "virbr",
+    "br-",
+    "veth",
+    "podman",
+    "tailscale",
+    "wg",
+    "tun",
+    "tap",
+    "cni",
+    "flannel",
+)
+
+
+def _is_virtual_net_iface(name: str) -> bool:
+    if name == "lo":
+        return True
+    return any(name.startswith(p) for p in VIRTUAL_NET_PREFIXES if p != "lo")
+
+
+def _discover_dgpu_dev_targets() -> set[str]:
+    """Identify discrete GPU device nodes (/dev/nvidia0, /dev/dri/renderD129, etc.) without opening them."""
+    targets: set[str] = {"/dev/nvidia0", "/dev/nvidiactl"}
+    drm_root = Path("/sys/class/drm")
+    if drm_root.is_dir():
+        for card in sorted(drm_root.glob("card[0-9]*")):
+            if "-" in card.name:
+                continue
+            uev_raw = read_text(card / "device/uevent", "") or ""
+            if "PCI_ID=10DE:" in uev_raw.upper():
+                drm_sub = card / "device/drm"
+                if drm_sub.is_dir():
+                    for node in drm_sub.iterdir():
+                        if node.name.startswith("renderD"):
+                            targets.add(f"/dev/dri/{node.name}")
+    return targets
+
+
+def scan_gpu_wake_processes() -> List[Dict[str, Any]]:
+    """Pure-Python non-waking scan of /proc/<pid>/fd symlinks holding the discrete GPU open."""
+    targets = _discover_dgpu_dev_targets()
+    found: Dict[int, str] = {}
+    my_pid = os.getpid()
+    proc_root = Path("/proc")
+    if not proc_root.is_dir():
+        return []
+    for pdir in proc_root.iterdir():
+        if not pdir.name.isdigit():
+            continue
+        pid = int(pdir.name)
+        if pid == my_pid:
+            continue
+        fd_dir = pdir / "fd"
+        try:
+            for fd_entry in fd_dir.iterdir():
+                try:
+                    tgt = os.readlink(fd_entry)
+                    if tgt in targets:
+                        comm = (read_text(pdir / "comm") or f"pid-{pid}").strip()
+                        found[pid] = comm
+                        break
+                except OSError:
+                    continue
+        except OSError:
+            continue
+    return [{"pid": pid, "name": found[pid]} for pid in sorted(found.keys())]
+
 
 def _find_desktop_session_context() -> Tuple[Optional[int], Dict[str, str]]:
     """Locate desktop user UID & XDG_RUNTIME_DIR/DBUS env so wpctl/pactl/gdctl work even when heliond runs as root."""
@@ -597,37 +666,47 @@ class SystemHub:
         return results
 
     def get_network_status(self) -> Dict[str, Any]:
-        """Read live active NIC RX/TX MB/s from /proc/net/dev deltas."""
+        """Read live active physical NIC RX/TX KB/s & MB/s excluding loopback & virtual interfaces."""
         now = time.monotonic()
+        ifaces: Dict[str, Tuple[int, int, str]] = {}
+
+        # Primary: /sys/class/net/*/statistics (visible even in network namespaces!)
+        net_sys = Path("/sys/class/net")
+        if net_sys.is_dir():
+            for ndir in sorted(net_sys.iterdir()):
+                name = ndir.name
+                rx_b = read_int(ndir / "statistics/rx_bytes")
+                tx_b = read_int(ndir / "statistics/tx_bytes")
+                state = (read_text(ndir / "operstate", "unknown") or "unknown").lower()
+                if rx_b is not None and tx_b is not None:
+                    ifaces[name] = (rx_b, tx_b, state)
+
+        # Merge /proc/net/dev in case any interface wasn't in sysfs
         raw = read_text("/proc/net/dev", "") or ""
-        ifaces: Dict[str, Tuple[int, int]] = {}
         for ln in raw.splitlines()[2:]:
             if ":" not in ln:
                 continue
             name, rest = ln.split(":", 1)
             iface = name.strip()
             cols = rest.split()
-            if len(cols) >= 9:
-                ifaces[iface] = (int(cols[0]), int(cols[8]))
+            if len(cols) >= 9 and iface not in ifaces:
+                state = (read_text(f"/sys/class/net/{iface}/operstate", "unknown") or "unknown").lower()
+                ifaces[iface] = (int(cols[0]), int(cols[8]), state)
 
-        # Select primary active interface (prefer up non-lo)
-        chosen = "lo"
-        chosen_state = "unknown"
-        for iface in ifaces:
-            if iface == "lo":
-                continue
-            state = (read_text(f"/sys/class/net/{iface}/operstate", "unknown") or "unknown").lower()
-            if state == "up":
-                chosen = iface
-                chosen_state = "up"
-                break
-            if chosen == "lo":
-                chosen = iface
-                chosen_state = state
-        if chosen == "lo":
-            chosen_state = (read_text("/sys/class/net/lo/operstate", "unknown") or "unknown").lower()
+        # Filter out loopback & virtual interfaces (docker*, virbr*, br-*, veth*, podman*, tailscale*, wg*, tun*)
+        physical = {k: v for k, v in ifaces.items() if not _is_virtual_net_iface(k)}
+        up_phys = {k: v for k, v in physical.items() if v[2] == "up"}
 
-        rx_b, tx_b = ifaces.get(chosen, (0, 0))
+        if up_phys:
+            chosen = max(up_phys.keys(), key=lambda k: up_phys[k][0] + up_phys[k][1])
+        elif physical:
+            chosen = max(physical.keys(), key=lambda k: physical[k][0] + physical[k][1])
+        elif "lo" in ifaces:
+            chosen = "lo"
+        else:
+            chosen = "none"
+
+        rx_b, tx_b, chosen_state = ifaces.get(chosen, (0, 0, "down"))
         with self._lock:
             prev = self._net_prev.get(chosen)
             if prev is not None:
@@ -642,26 +721,47 @@ class SystemHub:
                 self._net_rates[chosen] = (0.0, 0.0)
             rx_rate, tx_rate = self._net_rates.get(chosen, (0.0, 0.0))
 
-        kind = "loopback" if chosen == "lo" else (
+        kind = "loopback" if chosen in ("lo", "none") else (
             "wifi" if Path(f"/sys/class/net/{chosen}/wireless").exists() or chosen.startswith("wl") else "ethernet"
         )
         return {
             "interface": chosen,
             "kind": kind,
             "link_state": chosen_state,
+            "rx_kb_s": round(rx_rate * 1024.0, 1),
+            "tx_kb_s": round(tx_rate * 1024.0, 1),
             "rx_mb_s": rx_rate,
             "tx_mb_s": tx_rate,
             "rx_total_mb": round(rx_b / (1024.0 * 1024.0), 1),
             "tx_total_mb": round(tx_b / (1024.0 * 1024.0), 1),
         }
 
-    def get_battery_eta(self) -> Dict[str, Any]:
-        """Compute live estimated battery runtime or charge ETA in minutes from BAT1."""
+    def get_battery_eta(self, *, psys_w: Optional[float] = None) -> Dict[str, Any]:
+        """Compute live signed battery power (+W charging / -W discharging), state label, psys_w, and ETA."""
         bat = Path("/sys/class/power_supply/BAT1")
         if not bat.is_dir():
-            return {"status": "Unknown", "percent": 0, "minutes_remaining": None, "formatted": "No Battery", "power_w": 0.0}
+            # Fallback to first Battery in /sys/class/power_supply
+            ps_root = Path("/sys/class/power_supply")
+            if ps_root.is_dir():
+                for d in sorted(ps_root.iterdir()):
+                    if (read_text(d / "type", "") or "").lower() == "battery":
+                        bat = d
+                        break
+        if not bat.is_dir():
+            return {
+                "status": "Unknown",
+                "state_label": "Unknown",
+                "percent": 0,
+                "minutes_remaining": None,
+                "formatted": "No Battery",
+                "power_w": 0.0,
+                "battery_power_w": 0.0,
+                "signed_power_w": 0.0,
+                "psys_w": psys_w,
+            }
 
         status = (read_text(bat / "status", "Unknown") or "Unknown").strip()
+        low_st = status.lower()
         pct = read_int(bat / "capacity", 0) or 0
         c_now = read_int(bat / "charge_now")
         c_full = read_int(bat / "charge_full")
@@ -669,36 +769,53 @@ class SystemHub:
         v_now = read_int(bat / "voltage_now")
         p_now = read_int(bat / "power_now")
 
-        power_w = 0.0
+        mag_w = 0.0
         if p_now is not None:
-            power_w = round(abs(p_now) / 1_000_000.0, 2)
+            mag_w = round(abs(p_now) / 1_000_000.0, 2)
         elif i_now is not None and v_now is not None:
-            power_w = round((abs(i_now) * v_now) / 1e12, 2)
+            mag_w = round((abs(i_now) * v_now) / 1e12, 2)
+
+        if low_st == "charging":
+            signed_w = mag_w
+            state_label = "Charging"
+        elif low_st == "discharging":
+            signed_w = -mag_w if mag_w > 0 else 0.0
+            state_label = "Discharging"
+        elif low_st == "full":
+            signed_w = 0.0
+            state_label = "Full"
+        else:
+            signed_w = 0.0
+            state_label = "AC Bypass"
 
         mins: Optional[int] = None
-        if status.lower() == "discharging" and c_now and i_now and abs(i_now) > 10_000:
+        if low_st == "discharging" and c_now and i_now and abs(i_now) > 10_000:
             mins = max(1, int(round((c_now / float(abs(i_now))) * 60.0)))
-        elif status.lower() == "charging" and c_now is not None and c_full and i_now and abs(i_now) > 10_000:
+        elif low_st == "charging" and c_now is not None and c_full and i_now and abs(i_now) > 10_000:
             rem = max(0, c_full - c_now)
             mins = max(1, int(round((rem / float(abs(i_now))) * 60.0)))
 
         if mins is not None:
             h, m = divmod(mins, 60)
             dur_s = f"{h}h {m:02d}m" if h else f"{m}m"
-            formatted = f"{dur_s} remaining" if status.lower() == "discharging" else f"{dur_s} to full"
-        elif status.lower() == "full":
+            formatted = f"{dur_s} remaining" if low_st == "discharging" else f"{dur_s} to full"
+        elif low_st == "full":
             formatted = "Fully Charged"
-        elif status.lower() == "not charging":
-            formatted = f"AC Power ({pct}% Held)"
+        elif low_st == "not charging":
+            formatted = f"AC Bypass ({pct}% Held)"
         else:
             formatted = status
 
         return {
             "status": status,
+            "state_label": state_label,
             "percent": pct,
             "minutes_remaining": mins,
             "formatted": formatted,
-            "power_w": power_w,
+            "power_w": mag_w,
+            "battery_power_w": mag_w,
+            "signed_power_w": signed_w,
+            "psys_w": psys_w,
         }
 
     def set_game_boost(self, enabled: bool) -> Dict[str, Any]:
@@ -717,7 +834,7 @@ class SystemHub:
                 "active_tweaks": list(self._game_boost["active_tweaks"]),
             }
 
-    def get_snapshot(self) -> Dict[str, Any]:
+    def get_snapshot(self, *, psys_w: Optional[float] = None) -> Dict[str, Any]:
         """Assemble full `get_system_hub` Mission Control snapshot."""
         return {
             "timestamp": round(time.time(), 2),
@@ -726,6 +843,7 @@ class SystemHub:
             "display": self.get_display_status(),
             "storage": self.get_storage_status(),
             "network": self.get_network_status(),
-            "battery_eta": self.get_battery_eta(),
+            "battery_eta": self.get_battery_eta(psys_w=psys_w),
             "game_boost": self.get_game_boost_status(),
+            "gpu_wake_processes": scan_gpu_wake_processes(),
         }

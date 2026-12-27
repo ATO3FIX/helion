@@ -16,6 +16,7 @@ from .sysfs_utils import HardwareAccessError, read_text
 MSR_OC_MAILBOX = 0x150
 MSR_FLEX_RATIO = 0x194
 MSR_TURBO_RATIO_LIMIT = 0x1AD
+MSR_UNCORE_RATIO_LIMIT = 0x620
 MSR_ATOM_TURBO_RATIO_LIMIT = 0x650
 
 SANCTIONED_MSR_UNLOCK_HINT = (
@@ -77,6 +78,10 @@ class MsrOverclockController:
             "p_core_all_ratio": 50,
             "e_core_max_ratio": 47,
             "e_core_all_ratio": 45,
+        }
+        self._uncore_state: Dict[str, int] = {
+            "ring_min_ratio": 8,
+            "ring_max_ratio": 42,
         }
 
     def _msr_path(self, cpu_id: int = 0) -> Path:
@@ -411,6 +416,84 @@ class MsrOverclockController:
                 "p_ramp": p_ramp,
                 "warnings": warnings,
             }
+
+    def read_uncore_oc(self) -> Dict[str, Any]:
+        """Read Intel Cache/Ring ratio (MSR 0x620 bits 6:0 max, 14:8 min) and Ring/SA/iGPU voltages."""
+        with self._lock:
+            ring_min = self._uncore_state["ring_min_ratio"]
+            ring_max = self._uncore_state["ring_max_ratio"]
+            msr0 = self._msr_path(0)
+            if msr0.exists() and os.access(msr0, os.R_OK):
+                try:
+                    raw = self._read_msr_raw(0, MSR_UNCORE_RATIO_LIMIT)
+                    rmax = raw & 0x7F
+                    rmin = (raw >> 8) & 0x7F
+                    if 4 <= rmax <= 65:
+                        ring_max = rmax
+                    if 4 <= rmin <= 65:
+                        ring_min = rmin
+                except HardwareAccessError:
+                    pass
+            st = self.get_msr_status()
+            volts = self.read_voltage_offsets()
+            return {
+                "ring_min_ratio": ring_min,
+                "ring_max_ratio": ring_max,
+                "ring_mv": volts.get("ring_cache"),
+                "sa_mv": volts.get("system_agent"),
+                "igpu_mv": volts.get("igpu"),
+                "can_write": st["can_write"],
+                "reason": st["reason"],
+            }
+
+    def set_uncore_oc(
+        self,
+        *,
+        ring_min_ratio: Optional[int] = None,
+        ring_max_ratio: Optional[int] = None,
+        ring_mv: Optional[float] = None,
+        sa_mv: Optional[float] = None,
+        igpu_mv: Optional[float] = None,
+        confirm: bool = False,
+    ) -> Dict[str, Any]:
+        """Write Intel Cache/Ring ratio (MSR 0x620) and Ring/SA/iGPU FIVR offsets (MSR 0x150)."""
+        if not confirm:
+            raise HardwareAccessError(
+                "Uncore/Cache/Ring MSR write rejected: confirm=true is required for safety.",
+                code="confirmation_required",
+                hint="Arm Expert Interlock / pass confirm=true to write MSR 0x620 / 0x150.",
+            )
+        with self._lock:
+            st = self.get_msr_status()
+            if not st["can_write"]:
+                raise HardwareAccessError(
+                    f"Cannot write Uncore/Ring OC MSRs: {st['reason']}. {SANCTIONED_MSR_UNLOCK_HINT}",
+                    code="msr_locked",
+                    hint=SANCTIONED_MSR_UNLOCK_HINT,
+                )
+            applied: Dict[str, Any] = {}
+            if ring_min_ratio is not None or ring_max_ratio is not None:
+                cur = self.read_uncore_oc()
+                r_min = max(8, min(55, int(ring_min_ratio))) if ring_min_ratio is not None else int(cur["ring_min_ratio"])
+                r_max = max(8, min(55, int(ring_max_ratio))) if ring_max_ratio is not None else int(cur["ring_max_ratio"])
+                if r_min > r_max:
+                    r_min, r_max = r_max, r_min
+                val620 = ((r_min & 0x7F) << 8) | (r_max & 0x7F)
+                self._write_msr_raw(0, MSR_UNCORE_RATIO_LIMIT, val620)
+                self._uncore_state = {"ring_min_ratio": r_min, "ring_max_ratio": r_max}
+                applied["ring_min_ratio"] = r_min
+                applied["ring_max_ratio"] = r_max
+
+            if any(v is not None for v in (ring_mv, sa_mv, igpu_mv)):
+                v_res = self.set_voltage_offsets(
+                    ring_cache_mv=ring_mv,
+                    system_agent_mv=sa_mv,
+                    igpu_mv=igpu_mv,
+                    confirm=True,
+                )
+                applied["voltages_mv"] = v_res.get("applied_mv")
+
+            return {"applied": applied, "uncore_oc": self.read_uncore_oc()}
 
     def raw_msr_rw(
         self,

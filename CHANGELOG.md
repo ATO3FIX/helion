@@ -2,6 +2,21 @@
 
 All notable changes to **HELION** are documented in this file.
 
+## [3.0.0] — 2026-12-27 (Universal Edition)
+### Added
+- **Universal Predator & Nitro Driver (`helion_ec` `1.1.0-universal`)**: expanded DMI table to 23 Intel & AMD entries (`PHN*`, `PH*`, `PT*`, `AN*`, `ANV*`) plus Generic Acer Gaming v4 WMI GUID auto-probe.
+- **Multi-Vendor CPU & GPU Support**: AMD Ryzen (`k10temp`/`zenpower`, `amd-pstate`, `cpufreq/boost`, `ryzenadj` detection), AMD Radeon (`amdgpu`), and adaptive Intel/AMD silicon die maps.
+- **Live Intel/AMD iGPU + CPU Cache/Ring & SA OC (`OC → EXPERT`)**: live Intel `gt0/rps_*_freq_mhz` & AMD `pp_dpm_sclk` control (works with Secure Boot ON), plus `MSR 0x620` Ring/Cache ratios & `MSR 0x150` Ring/SA/iGPU voltages.
+- **CPU & GPU Stress Tests & Benchmarks (`OC → STRESS & BENCH`)**: compiled 24-thread C FP64 FMA engine (`1T + All-Core`) & isolated CUDA PTX FP32 FMA + GDDR7 bandwidth benchmark/stress suite with thermal auto-stop and checksum verification.
+- **Live Signed Battery Power (`+W` Charging / `-W` Discharging / `AC Bypass`) & GPU Wake Process Inspector** (`/proc/*/fd` non-waking scanner showing processes holding `/dev/nvidia0`).
+- **Multi-CPU/GPU Tuning Playbooks, `SECURE BOOT & UVP` Guide, `?` Tooltips on Expert/Auto-Scan/Bench, `/sys/class/firmware-attributes/` Detection & Guarded `REBOOT TO UEFI BIOS SETUP`**.
+
+### Fixed
+- **Keyboard flashing on every click**: scoped `[data-profile]` listeners to `button[data-profile]` so `<body data-profile>` never triggers `set_thermal_profile` on event bubble.
+- **Fan animation stutter on poll**: added early-return change guard in `updateKineticDial()`, removed SVG `<feGaussianBlur>` filter, and added `contain: strict; isolation: isolate;` on `.turbine-stack`.
+- **HELION UI waking dGPU (5W idle)**: pinned GTK4/WebKitGTK compositing strictly to Mesa iGPU (`DRI_PRIME=0`, `50_mesa.json`, Mesa Vulkan ICD).
+- **Network I/O showing 0.00 MB/s**: filtered out `lo` and virtual NICs so live Wi-Fi/Ethernet (`wlp*`/`enp*`) throughput displays accurately.
+
 ## [2.1.0] — 2026-12-27
 ### Added
 - **BIOS & LVFS Firmware Update Center** inside the `DRIVERS` tab (`daemon/heliond/firmware_checker.py`, `packaging/firmware-manifest.json`):

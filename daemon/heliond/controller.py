@@ -5,22 +5,25 @@ from __future__ import annotations
 import json
 import os
 import socket
+import subprocess
 import threading
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 from . import __version__
+from .bench_stress import BenchStressEngine
 from .driver_bridge import DriverBridge, FanCurveEngine, VALID_FAN_MODES
 from .driver_manager import DriverManager
 from .firmware_checker import FirmwareChecker
 from .hardware_lab import HardwareLab
+from .igpu_ctrl import IgpuController
 from .msr_oc import MsrOverclockController
 from .nvml_oc import FACTORY_VF_POINTS, NvmlOverclockController
 from .oc_scanner import OcScanner
 from .rgb_engine import RgbEngine
 from .silicon_ctrl import ProfileManager, SiliconController
 from .sysfs_utils import HardwareAccessError, is_privileged
-from .system_hub import SystemHub
+from .system_hub import SystemHub, scan_gpu_wake_processes
 from .telemetry import TelemetryReader
 from .thermal_limits import ThermalLimitsController
 
@@ -208,6 +211,7 @@ class HelionController:
         self.silicon = SiliconController(self.telemetry.p_cores, self.telemetry.e_cores)
         self.nvml = NvmlOverclockController()
         self.msr = MsrOverclockController()
+        self.igpu = IgpuController()
         self.thermal_limits = ThermalLimitsController(self.nvml)
         self.profiles = ProfileManager(config_dir=config_dir)
         self.rgb = RgbEngine(self.driver, metrics_cb=self._rgb_metrics)
@@ -218,6 +222,10 @@ class HelionController:
             self.telemetry.p_cores,
             self.telemetry.e_cores,
             apply_game_boost_cb=self._apply_game_boost,
+        )
+        self.bench_stress = BenchStressEngine(
+            nvml=self.nvml,
+            read_cpu_metrics_cb=self._scanner_cpu_metrics,
         )
         self.oc_scanner = OcScanner(
             nvml=self.nvml,
@@ -449,13 +457,18 @@ class HelionController:
 
     def get_overclock_block(self) -> Dict[str, Any]:
         """Build the unified `overclock` section shared by get_telemetry() and get_state()."""
+        gpu_tel = self.nvml.get_telemetry()
+        gpu_tel["wake_processes"] = scan_gpu_wake_processes()
+        igpu_st = self.igpu.get_status()
         return {
-            "gpu": self.nvml.get_telemetry(),
-            "cpu": self.silicon.read_cpu_oc_telemetry(self.msr),
+            "gpu": gpu_tel,
+            "igpu": igpu_st,
+            "cpu": self.silicon.read_cpu_oc_telemetry(self.msr, self.igpu),
             "temp_limits": self.thermal_limits.get_status(),
             "presets": list(OC_PRESET_SPECS.keys()),
             "active_preset": self._active_oc_preset,
             "scan": self.oc_scanner.get_status(),
+            "bench_stress": self.bench_stress.get_status(),
         }
 
     def get_capabilities(self) -> Dict[str, Any]:
@@ -870,7 +883,8 @@ class HelionController:
             return self.set_settings(p)
 
         if action == "get_system_hub":
-            return self.system_hub.get_snapshot()
+            psys_w = self.telemetry._read_rapl().get("psys_w")
+            return self.system_hub.get_snapshot(psys_w=psys_w)
 
         if action == "process_action":
             return self.system_hub.process_action(int(p["pid"]), str(p["op"]))
@@ -898,6 +912,60 @@ class HelionController:
 
         if action == "check_firmware_updates":
             return self.firmware.check_updates(refresh_lvfs=bool(p.get("refresh_lvfs", False)))
+
+        if action == "set_igpu_oc":
+            return self.igpu.set_igpu_oc(
+                min_mhz=p.get("min_mhz"),
+                max_mhz=p.get("max_mhz"),
+                boost_mhz=p.get("boost_mhz"),
+            )
+
+        if action == "set_uncore_oc":
+            return self.msr.set_uncore_oc(
+                ring_min_ratio=p.get("ring_min_ratio"),
+                ring_max_ratio=p.get("ring_max_ratio"),
+                ring_mv=p.get("ring_mv"),
+                sa_mv=p.get("sa_mv"),
+                igpu_mv=p.get("igpu_mv"),
+                confirm=bool(p.get("confirm", False)),
+            )
+
+        if action == "start_bench_stress":
+            if self.oc_scanner.get_status().get("running"):
+                raise HardwareAccessError("Cannot start benchmark/stress while Auto-OC scan is running.", code="scan_busy")
+            return self.bench_stress.start(p)
+
+        if action == "stop_bench_stress":
+            return self.bench_stress.stop()
+
+        if action == "get_bench_stress_status":
+            return self.bench_stress.get_status()
+
+        if action == "reboot_to_uefi":
+            if not bool(p.get("confirm", False)):
+                raise HardwareAccessError(
+                    "Reboot to UEFI BIOS Setup requires explicit confirm=true.",
+                    code="confirmation_required",
+                )
+            if not is_privileged():
+                raise HardwareAccessError(
+                    "Rebooting into UEFI firmware setup requires root / privileged heliond service.",
+                    code="requires_root",
+                    hint="Ensure heliond.service is active (`sudo systemctl start heliond`).",
+                )
+            proc = subprocess.run(
+                ["systemctl", "reboot", "--firmware-setup"],
+                capture_output=True,
+                text=True,
+                timeout=5.0,
+                check=False,
+            )
+            if proc.returncode != 0:
+                raise HardwareAccessError(
+                    f"systemctl reboot --firmware-setup failed: {(proc.stderr or proc.stdout).strip()}",
+                    code="reboot_failed",
+                )
+            return {"rebooting": True, "target": "uefi_firmware_setup"}
 
         raise HardwareAccessError(f"Unknown action '{action}'", code="unknown_action")
 
@@ -1257,9 +1325,10 @@ class HelionController:
         }
 
     def close(self) -> None:
-        """Stop background fan curve, reactive RGB threads, active OC scan, temp guard, driver jobs, and NVML worker."""
+        """Stop background fan curve, reactive RGB threads, active OC scan, bench/stress, temp guard, driver jobs, and NVML worker."""
         if self.oc_scanner.get_status().get("running"):
             self.oc_scanner.abort_scan()
+        self.bench_stress.close()
         self.thermal_limits.close()
         self.driver_mgr.close()
         self.fan_engine.stop()

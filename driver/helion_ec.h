@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
 /*
- * HELION EC / WMI Hardware Control Driver Header
- * Target: Acer Predator Helios Neo 16 AI (PHN16-73, board Macan_ARX, BIOS V1.28)
+ * HELION EC / WMI Hardware Control Driver Header (Universal Edition)
+ * Target: Acer Predator & Nitro Gaming v4 Laptops (Intel & AMD), including
+ *         Predator Helios Neo 16 AI (PHN16-73, board Macan_ARX, BIOS V1.28)
  *
  * Implements the Acer WMID Gaming v4 (7A4DDFE7-5B5D-40B4-8595-4408E0CC7F56)
  * and Acer BatteryControl (79772EC5-04B1-4BFD-843C-61E7F77B6CC9) interfaces.
@@ -19,7 +20,7 @@
 
 #define HELION_DRIVER_NAME	"helion-ec"
 #define HELION_MODULE_NAME	"helion_ec"
-#define HELION_DRIVER_VERSION	"1.0.1-phn16-73"
+#define HELION_DRIVER_VERSION	"1.1.0-universal"
 
 /*
  * Acer WMI GUIDs verified present on Predator PHN16-73 (Macan_ARX, BIOS V1.28):

@@ -47,6 +47,11 @@ module_param(force_phn16_73, bool, 0444);
 MODULE_PARM_DESC(force_phn16_73,
 		 "Force loading on non-matching DMI systems (default: 0)");
 
+static bool auto_probe_generic = true;
+module_param(auto_probe_generic, bool, 0444);
+MODULE_PARM_DESC(auto_probe_generic,
+		 "Auto-probe unlisted Acer laptops exposing Gaming v4 WMI GUID (default: 1)");
+
 static bool enable_raw_wmi;
 module_param(enable_raw_wmi, bool, 0600);
 MODULE_PARM_DESC(enable_raw_wmi,
@@ -59,10 +64,21 @@ MODULE_PARM_DESC(register_platform_profile,
 
 static struct platform_device *helion_pdev;
 
+#define HELION_DMI_PRODUCT(_ident, _prod) {				\
+	.ident = _ident,						\
+	.matches = {							\
+		DMI_MATCH(DMI_SYS_VENDOR, "Acer"),			\
+		DMI_MATCH(DMI_PRODUCT_NAME, _prod),			\
+	},								\
+}
+
 /*
- * DMI match table specifically targeting Acer Predator Helios Neo 16 AI (PHN16-73)
+ * DMI match table covering Acer Predator & Nitro Gaming v4 families
+ * (Intel & AMD platforms). Substring matching covers SKU suffixes
+ * (e.g. "PHN16-71" matches "Predator PHN16-71" and "PHN16-71-...").
  */
 static const struct dmi_system_id helion_dmi_table[] = {
+	/* Predator Helios Neo family */
 	{
 		.ident = "Acer Predator PHN16-73 (Macan_ARX)",
 		.matches = {
@@ -72,19 +88,39 @@ static const struct dmi_system_id helion_dmi_table[] = {
 		},
 	},
 	{
-		.ident = "Acer Predator PHN16-73",
-		.matches = {
-			DMI_MATCH(DMI_SYS_VENDOR, "Acer"),
-			DMI_MATCH(DMI_PRODUCT_NAME, "Predator PHN16-73"),
-		},
-	},
-	{
 		.ident = "Acer Macan_ARX Platform",
 		.matches = {
 			DMI_MATCH(DMI_SYS_VENDOR, "Acer"),
 			DMI_MATCH(DMI_BOARD_NAME, "Macan_ARX"),
 		},
 	},
+	HELION_DMI_PRODUCT("Acer Predator PHN16-73", "PHN16-73"),
+	HELION_DMI_PRODUCT("Acer Predator PHN16-72", "PHN16-72"),
+	HELION_DMI_PRODUCT("Acer Predator PHN16-71", "PHN16-71"),
+	HELION_DMI_PRODUCT("Acer Predator PHN16S-71", "PHN16S-71"),
+	HELION_DMI_PRODUCT("Acer Predator PHN18-71", "PHN18-71"),
+
+	/* Predator Helios family */
+	HELION_DMI_PRODUCT("Acer Predator PH16-71", "PH16-71"),
+	HELION_DMI_PRODUCT("Acer Predator PH16-72", "PH16-72"),
+	HELION_DMI_PRODUCT("Acer Predator PH18-71", "PH18-71"),
+	HELION_DMI_PRODUCT("Acer Predator PH18-72", "PH18-72"),
+	HELION_DMI_PRODUCT("Acer Predator PH315-55", "PH315-55"),
+	HELION_DMI_PRODUCT("Acer Predator PH317-56", "PH317-56"),
+
+	/* Predator Triton family */
+	HELION_DMI_PRODUCT("Acer Predator PT14-51", "PT14-51"),
+	HELION_DMI_PRODUCT("Acer Predator PT16-51", "PT16-51"),
+	HELION_DMI_PRODUCT("Acer Predator PTX17-71", "PTX17-71"),
+
+	/* Nitro Gaming v4 family (Intel & AMD) */
+	HELION_DMI_PRODUCT("Acer Nitro AN16-41", "AN16-41"),
+	HELION_DMI_PRODUCT("Acer Nitro AN16-42", "AN16-42"),
+	HELION_DMI_PRODUCT("Acer Nitro AN16-51", "AN16-51"),
+	HELION_DMI_PRODUCT("Acer Nitro AN16S-61", "AN16S-61"),
+	HELION_DMI_PRODUCT("Acer Nitro ANV15-51", "ANV15-51"),
+	HELION_DMI_PRODUCT("Acer Nitro ANV16-41", "ANV16-41"),
+	HELION_DMI_PRODUCT("Acer Nitro AN515-58", "AN515-58"),
 	{ }
 };
 MODULE_DEVICE_TABLE(dmi, helion_dmi_table);
@@ -1816,13 +1852,34 @@ static struct platform_driver helion_ec_driver = {
 	.remove = helion_ec_remove,
 };
 
+static bool helion_is_acer_vendor(void)
+{
+	const char *vendor;
+
+	if (dmi_match(DMI_SYS_VENDOR, "Acer"))
+		return true;
+
+	vendor = dmi_get_system_info(DMI_SYS_VENDOR);
+	return vendor && strstr(vendor, "Acer") != NULL;
+}
+
 static int __init helion_ec_init(void)
 {
 	int ret;
 
 	if (!force_phn16_73 && !dmi_check_system(helion_dmi_table)) {
-		pr_info("Unsupported DMI hardware (use force_phn16_73=1 to override)\n");
-		return -ENODEV;
+		if (auto_probe_generic && helion_is_acer_vendor() &&
+		    wmi_has_guid(HELION_WMI_GAMING_GUID)) {
+			const char *product = dmi_get_system_info(DMI_PRODUCT_NAME);
+			const char *board = dmi_get_system_info(DMI_BOARD_NAME);
+
+			pr_info("matched generic Acer Gaming v4 WMI device (%s / %s)\n",
+				product ? product : "unknown",
+				board ? board : "unknown");
+		} else {
+			pr_info("Unsupported DMI/WMI hardware (use force_phn16_73=1 to override)\n");
+			return -ENODEV;
+		}
 	}
 
 	ret = platform_driver_register(&helion_ec_driver);
@@ -1855,7 +1912,7 @@ module_init(helion_ec_init);
 module_exit(helion_ec_exit);
 
 MODULE_AUTHOR("HELION Engineering");
-MODULE_DESCRIPTION("Acer Predator Helios Neo 16 AI (PHN16-73) EC/WMI Hardware Control Driver");
+MODULE_DESCRIPTION("Acer Predator & Nitro Gaming v4 Universal EC/WMI Hardware Control Driver");
 MODULE_LICENSE("GPL");
 MODULE_VERSION(HELION_DRIVER_VERSION);
 MODULE_SOFTDEP("pre: wmi acer-wmi");

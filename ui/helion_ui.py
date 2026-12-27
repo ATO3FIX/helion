@@ -31,6 +31,26 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 from urllib.parse import urlparse
 
+# Pin HELION UI GTK4/WebKitGTK compositing strictly to Mesa iGPU so NVIDIA GLVND
+# (10_nvidia.json) never opens /dev/nvidia0 and wakes the discrete GPU from 0.0W D3cold.
+if "--mock" not in sys.argv:
+    os.environ.setdefault("DRI_PRIME", "0")
+    os.environ.setdefault("__NV_PRIME_RENDER_OFFLOAD", "0")
+    os.environ.setdefault("__GLX_VENDOR_LIBRARY_NAME", "mesa")
+    if os.path.exists("/usr/share/glvnd/egl_vendor.d/50_mesa.json"):
+        os.environ.setdefault(
+            "__EGL_VENDOR_LIBRARY_FILENAMES",
+            "/usr/share/glvnd/egl_vendor.d/50_mesa.json",
+        )
+    for _vk_icd in (
+        "/usr/share/vulkan/icd.d/intel_icd.x86_64.json",
+        "/usr/share/vulkan/icd.d/radeon_icd.x86_64.json",
+    ):
+        if os.path.exists(_vk_icd):
+            os.environ.setdefault("VK_ICD_FILENAMES", _vk_icd)
+            os.environ.setdefault("VK_DRIVER_FILES", _vk_icd)
+            break
+
 UI_DIR = Path(__file__).resolve().parent
 WEB_DIR = UI_DIR / "web"
 
@@ -632,14 +652,14 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         "--octab",
         type=str,
         default="basic",
-        choices=["basic", "expert", "autoscan"],
+        choices=["basic", "expert", "autoscan", "bench"],
         help="Initial Overclocking Studio tab when --view overclock (default: basic)",
     )
     parser.add_argument(
         "--manualtab",
         type=str,
         default=None,
-        choices=["guide", "playbook", "recovery"],
+        choices=["guide", "playbook", "security", "recovery"],
         help="Initial Manual sub-tab when --view manual",
     )
     parser.add_argument(

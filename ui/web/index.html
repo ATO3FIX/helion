@@ -380,19 +380,19 @@
               </div>
               <div class="vitals-grid">
                 <div class="vital-card">
-                  <div class="vital-k">SILICON // 24-CORE</div>
-                  <div class="vital-title">Core Ultra 9 275HX</div>
+                  <div class="vital-k" id="vital-cpu-k">SILICON // CPU</div>
+                  <div class="vital-title" id="vital-cpu-title">Detecting CPU...</div>
                   <div class="vital-val mono" id="vital-cpu-main">--% · ---- MHz</div>
                   <div class="vital-bar"><i id="vital-cpu-bar" style="width:0%"></i></div>
                   <div class="vital-sub mono" id="vital-cpu-sub">PKG --°C · PL1 --W / PL2 --W</div>
                 </div>
 
                 <div class="vital-card">
-                  <div class="vital-k">DISCRETE GPU // GB205M</div>
-                  <div class="vital-title">RTX 5070 Ti Mobile</div>
+                  <div class="vital-k" id="vital-gpu-k">DISCRETE GPU</div>
+                  <div class="vital-title" id="vital-gpu-title">Detecting GPU...</div>
                   <div class="vital-val mono" id="vital-gpu-main">STANDBY</div>
                   <div class="vital-bar cyan"><i id="vital-gpu-bar" style="width:0%"></i></div>
-                  <div class="vital-sub mono" id="vital-gpu-sub">iGPU: Intel xe active</div>
+                  <div class="vital-sub mono" id="vital-gpu-sub">iGPU active</div>
                 </div>
 
                 <div class="vital-card">
@@ -591,21 +591,22 @@
                 <span class="accent-pip"></span>
                 <span data-i18n="oc.title">OVERCLOCKING STUDIO</span>
               </div>
-              <div class="pill-group oc-mode-switch three" id="oc-mode-tabs" role="tablist">
+              <div class="pill-group oc-mode-switch four" id="oc-mode-tabs" role="tablist">
                 <button class="seg-btn active" data-octab="basic" role="tab" data-i18n="oc.basic">BASIC</button>
                 <button class="seg-btn" data-octab="expert" role="tab" data-i18n="oc.expert">EXPERT</button>
                 <button class="seg-btn" data-octab="autoscan" role="tab" data-i18n="oc.autoscan">AUTO-SCAN</button>
+                <button class="seg-btn" data-octab="bench" role="tab">STRESS &amp; BENCH</button>
               </div>
             </div>
 
             <div class="oc-readiness-pills">
-              <span class="oc-ready-pill" id="oc-pill-cpu" title="Core Ultra 9 275HX RAPL &amp; MSR Status">
+              <span class="oc-ready-pill" id="oc-pill-cpu" title="CPU Power / MSR Status">
                 <i class="r-dot"></i>
-                <span class="mono" id="oc-pill-cpu-txt">275HX POWER/MSR</span>
+                <span class="mono" id="oc-pill-cpu-txt">CPU POWER/MSR</span>
               </span>
-              <span class="oc-ready-pill" id="oc-pill-gpu" title="RTX 5070 Ti Mobile NVML Status">
+              <span class="oc-ready-pill" id="oc-pill-gpu" title="Discrete GPU OC Status">
                 <i class="r-dot"></i>
-                <span class="mono" id="oc-pill-gpu-txt">RTX 5070 Ti NVML</span>
+                <span class="mono" id="oc-pill-gpu-txt">dGPU NVML</span>
               </span>
             </div>
 
@@ -652,9 +653,9 @@
                 <div class="panel-header">
                   <div class="panel-title">
                     <span class="accent-pip emerald"></span>
-                    <span>RTX 5070 Ti MOBILE — QUICK OVERCLOCK</span>
+                    <span id="oc-basic-gpu-title">DISCRETE GPU — QUICK OVERCLOCK</span>
                   </div>
-                  <span class="panel-meta mono" id="oc-gpu-driver-meta">NVML // GB205M</span>
+                  <span class="panel-meta mono" id="oc-gpu-driver-meta">NVML // dGPU</span>
                 </div>
 
                 <!-- Live GPU Telemetry Strip -->
@@ -710,6 +711,12 @@
                   <button class="action-btn mini-btn cyan-btn" id="btn-wake-gpu">WAKE / PROBE GPU</button>
                 </div>
 
+                <!-- Live GPU Wake Process Inspector (Non-Waking /proc/fd Scan) -->
+                <div class="gpu-wake-strip mono" id="oc-gpu-wake-strip">
+                  <span class="gw-lbl">GPU WAKE MONITOR <button type="button" class="help-tip" data-tip="Scans /proc/*/fd symlinks without opening /dev/nvidia0 to detect any app holding your discrete GPU awake at 5W P8 instead of 0.0W D3cold.">?</button></span>
+                  <span class="gw-val" id="oc-gpu-wake-val">0 apps holding dGPU · 0.0W D3cold ready</span>
+                </div>
+
                 <!-- Basic GPU Sliders -->
                 <div class="fader-stack">
                   <div class="fader-row">
@@ -752,7 +759,7 @@
                 <div class="panel-header">
                   <div class="panel-title">
                     <span class="accent-pip"></span>
-                    <span>CORE ULTRA 9 275HX — QUICK OVERCLOCK</span>
+                    <span id="oc-basic-cpu-title">PROCESSOR — QUICK OVERCLOCK</span>
                   </div>
                   <span class="panel-meta mono" id="oc-cpu-live-meta">RAPL + P-STATE</span>
                 </div>
@@ -905,12 +912,13 @@
             </div>
 
             <div class="oc-expert-grid">
-              <!-- LEFT: RTX 5070 Ti Mobile NVML Expert Controls -->
+              <!-- LEFT: Discrete GPU NVML Expert Controls -->
               <article class="panel">
                 <div class="panel-header">
                   <div class="panel-title">
                     <span class="accent-pip emerald"></span>
-                    <span>RTX 5070 Ti — NVML EXPERT CONTROLS</span>
+                    <span id="oc-exp-gpu-title">DISCRETE GPU — NVML EXPERT CONTROLS</span>
+                    <button type="button" class="help-tip" data-tip="Expanded NVML offset range, hardware min/max clock locks, and kernel persistence mode. Requires EXPERT INTERLOCK armed.">?</button>
                   </div>
                   <span class="panel-meta mono" id="oc-exp-gpu-vbios">VBIOS --</span>
                 </div>
@@ -918,7 +926,7 @@
                 <div class="fader-stack">
                   <div class="fader-row compact">
                     <div class="fader-head">
-                      <label for="oc-exp-gpu-core">EXPANDED CORE OFFSET (-500..+500)</label>
+                      <label for="oc-exp-gpu-core">EXPANDED CORE OFFSET (-500..+500) <button type="button" class="help-tip" data-tip="Enthusiast GPC voltage-frequency shift via NVML SetGpcClkVfOffset. Values above +250 MHz require thorough CUDA checksum validation.">?</button></label>
                       <span class="fader-val mono" id="val-oc-exp-gpu-core">+0 MHz</span>
                     </div>
                     <input type="range" id="oc-exp-gpu-core" class="aero-slider" min="-500" max="500" step="5" value="0" />
@@ -926,7 +934,7 @@
 
                   <div class="fader-row compact">
                     <div class="fader-head">
-                      <label for="oc-exp-gpu-mem">EXPANDED VRAM OFFSET (-1000..+3000)</label>
+                      <label for="oc-exp-gpu-mem">EXPANDED VRAM OFFSET (-1000..+3000) <button type="button" class="help-tip" data-tip="Expanded GDDR6X/GDDR7 transfer-rate offset via SetMemClkVfOffset. Always verify bandwidth improves — ECC silently retries errors.">?</button></label>
                       <span class="fader-val mono" id="val-oc-exp-gpu-mem">+0 MHz</span>
                     </div>
                     <input type="range" id="oc-exp-gpu-mem" class="aero-slider cyan" min="-1000" max="3000" step="25" value="0" />
@@ -934,7 +942,7 @@
 
                   <div class="fader-row compact">
                     <div class="fader-head">
-                      <label for="oc-exp-gpu-tgp">EXPERT TGP POWER LIMIT</label>
+                      <label for="oc-exp-gpu-tgp">EXPERT TGP POWER LIMIT <button type="button" class="help-tip" data-tip="Total Graphics Power ceiling within VBIOS min/max bounds (including Dynamic Boost headroom).">?</button></label>
                       <span class="fader-val mono" id="val-oc-exp-gpu-tgp">115 W</span>
                     </div>
                     <input type="range" id="oc-exp-gpu-tgp" class="aero-slider" min="50" max="140" step="1" value="115" />
@@ -945,7 +953,7 @@
                 <div class="oc-lock-box">
                   <div class="oc-lock-row">
                     <div class="oc-lock-head">
-                      <span class="policy-label">GPU CORE CLOCK LOCK RANGE (MHz)</span>
+                      <span class="policy-label">GPU CORE CLOCK LOCK RANGE (MHz) <button type="button" class="help-tip" data-tip="Clamps GPU core frequency to [MIN, MAX] via nvmlDeviceSetGpuLockedClocks. Setting MAX caps boost voltage for undervolt-style efficiency.">?</button></span>
                       <button class="aero-toggle mini-sw" id="oc-lock-gpu-toggle" role="switch" aria-checked="false" title="Lock GPU Core Clocks">
                         <span class="led"></span><span class="thumb"></span>
                       </button>
@@ -958,7 +966,7 @@
 
                   <div class="oc-lock-row">
                     <div class="oc-lock-head">
-                      <span class="policy-label">VRAM CLOCK LOCK RANGE (MHz)</span>
+                      <span class="policy-label">VRAM CLOCK LOCK RANGE (MHz) <button type="button" class="help-tip" data-tip="Forces VRAM to stay within [MIN, MAX] MHz via nvmlDeviceSetMemoryLockedClocks. Leave OFF for automatic P8 idle downclocking.">?</button></span>
                       <button class="aero-toggle mini-sw" id="oc-lock-mem-toggle" role="switch" aria-checked="false" title="Lock VRAM Clocks">
                         <span class="led"></span><span class="thumb"></span>
                       </button>
@@ -973,7 +981,7 @@
                 <!-- Persistence & Telemetry Readout -->
                 <div class="hw-switch-card compact">
                   <div class="sw-info">
-                    <span class="sw-name">NVML Persistence Mode</span>
+                    <span class="sw-name">NVML Persistence Mode <button type="button" class="help-tip" data-tip="Keeps NVIDIA kernel driver initialized between GPU tasks. Disable if optimizing for 0.0W D3cold battery sleep.">?</button></span>
                     <span class="sw-desc">Keep NVIDIA kernel state &amp; OC clocks resident</span>
                   </div>
                   <button class="aero-toggle" id="oc-toggle-persist" role="switch" aria-checked="false">
@@ -993,12 +1001,13 @@
                 </div>
               </article>
 
-              <!-- RIGHT: Core Ultra 9 275HX FIVR Voltage, Frequency Envelope & Raw MSR Console -->
+              <!-- RIGHT: CPU FIVR Voltage, Frequency Envelope & Raw MSR Console -->
               <article class="panel oc-expert-cpu-panel">
                 <div class="panel-header">
                   <div class="panel-title">
                     <span class="accent-pip"></span>
-                    <span>275HX — FIVR VOLTAGE (MSR 0x150), ENVELOPE &amp; RAW MSR</span>
+                    <span id="oc-exp-cpu-title">CPU — FIVR VOLTAGE (MSR 0x150), ENVELOPE &amp; RAW MSR</span>
+                    <button type="button" class="help-tip" data-tip="Direct CPU voltage mailbox (MSR 0x150), Turbo Ratio limits (MSR 0x1AD), and raw MSR read/write lab. Requires Linux lockdown=none (Secure Boot OFF) and unlocked BIOS OC.">?</button>
                   </div>
                   <span class="panel-meta mono" id="oc-msr-canwrite-tag">PROBE</span>
                 </div>
@@ -1011,62 +1020,63 @@
                     <span class="gate-badge" id="gate-oc-lock">IA32_OC_LOCK: --</span>
                   </div>
                   <div class="msr-gate-reason" id="gate-reason-text">Probing kernel lockdown &amp; MSR 0x194 OC lock...</div>
-                  <div class="msr-unlock-hint">
-                    Sanctioned Unlock: Reboot → F2 BIOS Setup → disable Secure Boot to clear Linux <code>lockdown=integrity</code> and unlock <code>/dev/cpu/*/msr</code>.
-                  </div>
+                  <button type="button" class="msr-explain-banner" id="btn-explain-msr-lock">
+                    <span><strong>WHY ARE MSR / UNDERVOLT LOCKED?</strong> (UEFI Secure Boot, Undervolt Protection &amp; Arrow Lake DLVR Guide)</span>
+                    <span class="mono">OPEN GUIDE →</span>
+                  </button>
                 </div>
 
                 <!-- FIVR Voltage Offsets (MSR 0x150) -->
                 <div class="oc-subbox compact-box">
                   <div class="oc-subbox-head">
-                    <span class="policy-label">FIVR VOLTAGE OFFSETS (INTEL OC MAILBOX 0x150)</span>
+                    <span class="policy-label">FIVR VOLTAGE OFFSETS (INTEL OC MAILBOX 0x150) <button type="button" class="help-tip" data-tip="Negative mV offsets (undervolting) reduce silicon heat &amp; power at identical clocks. Blocked by Intel Undervolt Protection (UVP) or Secure Boot lockdown.">?</button></span>
                     <button class="action-btn primary mini-btn" id="btn-apply-voltage" disabled>APPLY VOLTAGE</button>
                   </div>
                   <div class="fivr-grid three-row">
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-mv-pcore">P-CORE</label><span class="fader-val mono" id="val-oc-mv-pcore">+0 mV</span></div>
+                      <div class="fader-head"><label for="oc-mv-pcore">P-CORE <button type="button" class="help-tip" data-tip="Performance core voltage plane (Plane 0). Typical stable undervolt: -30mV to -60mV on unlocked HX silicon.">?</button></label><span class="fader-val mono" id="val-oc-mv-pcore">+0 mV</span></div>
                       <input type="range" id="oc-mv-pcore" class="aero-slider" min="-150" max="50" step="5" value="0" />
                     </div>
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-mv-ecore">E-CORE</label><span class="fader-val mono" id="val-oc-mv-ecore">+0 mV</span></div>
+                      <div class="fader-head"><label for="oc-mv-ecore">E-CORE <button type="button" class="help-tip" data-tip="Efficiency core voltage plane (Plane 4). Keep conservative (-20mV to -40mV) to avoid idle wake freezes.">?</button></label><span class="fader-val mono" id="val-oc-mv-ecore">+0 mV</span></div>
                       <input type="range" id="oc-mv-ecore" class="aero-slider cyan" min="-150" max="50" step="5" value="0" />
                     </div>
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-mv-ring">RING / CACHE</label><span class="fader-val mono" id="val-oc-mv-ring">+0 mV</span></div>
+                      <div class="fader-head"><label for="oc-mv-ring">RING / CACHE <button type="button" class="help-tip" data-tip="L3 Ring/Cache voltage plane (Plane 2). Usually tracks P-Core voltage offset.">?</button></label><span class="fader-val mono" id="val-oc-mv-ring">+0 mV</span></div>
                       <input type="range" id="oc-mv-ring" class="aero-slider" min="-150" max="50" step="5" value="0" />
                     </div>
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-mv-igpu">iGPU</label><span class="fader-val mono" id="val-oc-mv-igpu">+0 mV</span></div>
+                      <div class="fader-head"><label for="oc-mv-igpu">iGPU <button type="button" class="help-tip" data-tip="Integrated Graphics GT voltage plane (Plane 1). Reduces idle package wattage.">?</button></label><span class="fader-val mono" id="val-oc-mv-igpu">+0 mV</span></div>
                       <input type="range" id="oc-mv-igpu" class="aero-slider cyan" min="-150" max="50" step="5" value="0" />
                     </div>
                     <div class="fader-row compact fivr-span">
-                      <div class="fader-head"><label for="oc-mv-sa">SYSTEM AGENT</label><span class="fader-val mono" id="val-oc-mv-sa">+0 mV</span></div>
+                      <div class="fader-head"><label for="oc-mv-sa">SYSTEM AGENT <button type="button" class="help-tip" data-tip="Memory Controller / PCIe / Display System Agent plane (Plane 3). Sensitive with high-speed DDR5.">?</button></label><span class="fader-val mono" id="val-oc-mv-sa">+0 mV</span></div>
                       <input type="range" id="oc-mv-sa" class="aero-slider" min="-100" max="50" step="5" value="0" />
                     </div>
                   </div>
                 </div>
 
-                <!-- 275HX Turbo Ratio Multipliers (MSR 0x1AD — Exceed Stock 5.4 / 4.7 GHz) -->
+                <!-- Turbo Ratio Multipliers (MSR 0x1AD) -->
                 <div class="oc-subbox compact-box">
                   <div class="oc-subbox-head">
-                    <span class="policy-label">275HX TURBO RATIO MULTIPLIERS (MSR 0x1AD — EXCEED 5.4 / 4.7 GHz)</span>
+                    <span class="policy-label">TURBO RATIO MULTIPLIERS (MSR 0x1AD — EXCEED STOCK BOOST) <button type="button" class="help-tip" data-tip="Writes active-core turbo multiplier ceilings directly to MSR 0x1AD (e.g. 56x = 5.6 GHz). Requires Secure Boot OFF &amp; unlocked OC_LOCK.">?</button></span>
                     <button class="action-btn primary mini-btn" id="btn-apply-ratios" disabled>APPLY RATIOS</button>
                   </div>
                   <div class="ratio-grid">
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-ratio-pmax">P-CORE MAX</label><span class="fader-val mono" id="val-oc-ratio-pmax">54x (5.4G)</span></div>
+                      <div class="fader-head"><label for="oc-ratio-pmax">P-CORE MAX <button type="button" class="help-tip" data-tip="1–2 active P-Core peak turbo ratio (100 MHz per step).">?</button></label><span class="fader-val mono" id="val-oc-ratio-pmax">54x (5.4G)</span></div>
                       <input type="range" id="oc-ratio-pmax" class="aero-slider" min="54" max="60" step="1" value="54" />
                     </div>
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-ratio-pall">P-CORE ALL-CORE</label><span class="fader-val mono" id="val-oc-ratio-pall">50x (5.0G)</span></div>
+                      <div class="fader-head"><label for="oc-ratio-pall">P-CORE ALL-CORE <button type="button" class="help-tip" data-tip="Sustained multiplier when all P-Cores are loaded simultaneously.">?</button></label><span class="fader-val mono" id="val-oc-ratio-pall">50x (5.0G)</span></div>
                       <input type="range" id="oc-ratio-pall" class="aero-slider" min="46" max="56" step="1" value="50" />
                     </div>
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-ratio-emax">E-CORE MAX</label><span class="fader-val mono" id="val-oc-ratio-emax">47x (4.7G)</span></div>
+                      <div class="fader-head"><label for="oc-ratio-emax">E-CORE MAX <button type="button" class="help-tip" data-tip="Peak E-Core cluster boost multiplier.">?</button></label><span class="fader-val mono" id="val-oc-ratio-emax">47x (4.7G)</span></div>
                       <input type="range" id="oc-ratio-emax" class="aero-slider cyan" min="47" max="52" step="1" value="47" />
                     </div>
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-ratio-eall">E-CORE ALL-CORE</label><span class="fader-val mono" id="val-oc-ratio-eall">45x (4.5G)</span></div>
+                      <div class="fader-head"><label for="oc-ratio-eall">E-CORE ALL-CORE <button type="button" class="help-tip" data-tip="All-core E-Core multiplier under full multi-threaded load.">?</button></label><span class="fader-val mono" id="val-oc-ratio-eall">45x (4.5G)</span></div>
                       <input type="range" id="oc-ratio-eall" class="aero-slider cyan" min="42" max="50" step="1" value="45" />
                     </div>
                   </div>
@@ -1075,7 +1085,7 @@
                 <!-- Cluster Frequency & P-State Envelope -->
                 <div class="oc-subbox">
                   <div class="oc-subbox-head">
-                    <span class="policy-label">CLUSTER FREQUENCY &amp; P-STATE ENVELOPE</span>
+                    <span class="policy-label">CLUSTER FREQUENCY &amp; P-STATE ENVELOPE <button type="button" class="help-tip" data-tip="Sets Linux cpufreq scaling_min_freq/max_freq and intel_pstate min/max_perf_pct. Works 100% live even with Secure Boot ON!">?</button></span>
                     <button class="action-btn mini-btn" id="btn-apply-cpu-envelope">APPLY ENVELOPE</button>
                   </div>
                   <div class="envelope-grid">
@@ -1092,11 +1102,11 @@
                       <input type="number" id="oc-emax-mhz" class="aero-input mono" value="4600" min="1200" max="4700" step="100" />
                     </div>
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-min-perf">MIN PERF %</label><span class="fader-val mono" id="val-oc-min-perf">15%</span></div>
+                      <div class="fader-head"><label for="oc-min-perf">MIN PERF % <button type="button" class="help-tip" data-tip="Minimum intel_pstate performance floor (10–100%). Raise for lower frame-time latency in esports.">?</button></label><span class="fader-val mono" id="val-oc-min-perf">15%</span></div>
                       <input type="range" id="oc-min-perf" class="aero-slider cyan" min="10" max="100" step="1" value="15" />
                     </div>
                     <div class="fader-row compact">
-                      <div class="fader-head"><label for="oc-max-perf">MAX PERF %</label><span class="fader-val mono" id="val-oc-max-perf">100%</span></div>
+                      <div class="fader-head"><label for="oc-max-perf">MAX PERF % <button type="button" class="help-tip" data-tip="Maximum intel_pstate performance ceiling (10–100%).">?</button></label><span class="fader-val mono" id="val-oc-max-perf">100%</span></div>
                       <input type="range" id="oc-max-perf" class="aero-slider" min="10" max="100" step="1" value="100" />
                     </div>
                   </div>
@@ -1105,10 +1115,11 @@
                 <!-- Guarded Raw MSR Console -->
                 <div class="oc-subbox msr-console-box">
                   <div class="oc-subbox-head">
-                    <span class="policy-label">GUARDED RAW MSR READ / WRITE CONSOLE</span>
+                    <span class="policy-label">GUARDED RAW MSR READ / WRITE CONSOLE <button type="button" class="help-tip" data-tip="Direct 64-bit Model-Specific Register inspection via /dev/cpu/<id>/msr. Allowlisted registers: 0x194 (OC Lock), 0x1AD (Turbo), 0x150 (FIVR), 0x620 (Uncore Ring).">?</button></span>
                     <div class="msr-quick-chips mono">
                       <button class="msr-chip" data-msrreg="0x194">0x194 FLEX</button>
                       <button class="msr-chip" data-msrreg="0x1AD">0x1AD TURBO</button>
+                      <button class="msr-chip" data-msrreg="0x620">0x620 RING</button>
                       <button class="msr-chip" data-msrreg="0x150">0x150 FIVR</button>
                     </div>
                   </div>
@@ -1124,12 +1135,107 @@
               </article>
             </div>
 
+            <!-- NEW v3.0: CACHE / RING, SYSTEM AGENT & iGPU OVERCLOCKING PANEL -->
+            <article class="panel oc-uncore-igpu-panel" id="oc-uncore-igpu-card">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip cyan"></span>
+                  <span>CACHE / RING, SYSTEM AGENT &amp; iGPU OVERCLOCKING</span>
+                  <button type="button" class="help-tip" data-tip="Tune integrated GPU (Intel i915/xe or AMD Radeon) clocks live even with Secure Boot ON, plus CPU Uncore L3 Ring/Cache Ratio (MSR 0x620) and Ring/SA/iGPU voltages (MSR 0x150).">?</button>
+                </div>
+                <span class="gate-badge ok mono" id="igpu-live-badge">iGPU LIVE: -- MHz</span>
+              </div>
+
+              <div class="uncore-igpu-grid">
+                <!-- LEFT: Live iGPU Clock Control (Works with Secure Boot ON!) -->
+                <div class="oc-subbox">
+                  <div class="oc-subbox-head">
+                    <span class="policy-label">INTEGRATED GPU (iGPU) CLOCK TUNER <button type="button" class="help-tip" data-tip="Writes directly to Linux DRM sysfs (gt0/rps_*_freq_mhz on Intel or pp_dpm_sclk on AMD). Works live on Fedora 45 even with Secure Boot enabled!">?</button></span>
+                    <div class="igpu-head-right">
+                      <span class="gate-badge ok mono" id="igpu-sb-ok-tag">SECURE BOOT OK</span>
+                      <button class="action-btn cyan-btn mini-btn" id="btn-apply-igpu-oc">APPLY iGPU OC</button>
+                    </div>
+                  </div>
+                  <div class="fader-stack compact-stack">
+                    <div class="fader-row compact">
+                      <div class="fader-head">
+                        <label for="oc-igpu-min">iGPU MIN CLOCK <button type="button" class="help-tip" data-tip="Minimum idle frequency floor for the integrated GPU (RPn). Lower saves battery; higher reduces desktop UI latency.">?</button></label>
+                        <span class="fader-val mono" id="val-oc-igpu-min">300 MHz</span>
+                      </div>
+                      <input type="range" id="oc-igpu-min" class="aero-slider cyan" min="100" max="2200" step="50" value="300" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head">
+                        <label for="oc-igpu-max">iGPU MAX CLOCK <button type="button" class="help-tip" data-tip="Maximum sustained integrated GPU clock ceiling (RP0). Boosts Wayland compositing, video decode, and iGPU compute.">?</button></label>
+                        <span class="fader-val mono" id="val-oc-igpu-max">2000 MHz</span>
+                      </div>
+                      <input type="range" id="oc-igpu-max" class="aero-slider cyan" min="300" max="2400" step="50" value="2000" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head">
+                        <label for="oc-igpu-boost">iGPU BOOST CLOCK <button type="button" class="help-tip" data-tip="Target frequency the kernel DRM driver jumps to immediately when a frame misses vsync or a 3D workload wakes.">?</button></label>
+                        <span class="fader-val mono" id="val-oc-igpu-boost">2000 MHz</span>
+                      </div>
+                      <input type="range" id="oc-igpu-boost" class="aero-slider" min="300" max="2400" step="50" value="2000" />
+                    </div>
+                  </div>
+                  <div class="igpu-meta-strip mono" id="igpu-hw-range-meta">HW Range: 300–2000 MHz · Driver: i915/xe · Current: -- MHz</div>
+                </div>
+
+                <!-- RIGHT: CPU Cache / Ring Ratio (MSR 0x620) & Uncore Voltages -->
+                <div class="oc-subbox">
+                  <div class="oc-subbox-head">
+                    <span class="policy-label">CPU CACHE / RING (MSR 0x620) &amp; SA / iGPU VOLTAGE <button type="button" class="help-tip" data-tip="MSR 0x620 controls the CPU L3 Ring/Cache interconnect multiplier (bits 6:0 max, bits 14:8 min). Higher Ring cuts memory &amp; gaming 1% low latency; requires unlocked MSR.">?</button></span>
+                    <button class="action-btn primary mini-btn" id="btn-apply-uncore-oc" disabled>APPLY UNCORE OC</button>
+                  </div>
+                  <div class="uncore-sliders-grid">
+                    <div class="fader-row compact">
+                      <div class="fader-head">
+                        <label for="oc-ring-min">RING MIN RATIO <button type="button" class="help-tip" data-tip="Minimum L3 Ring/Cache ratio (8x = 800 MHz). Keep low for idle power efficiency.">?</button></label>
+                        <span class="fader-val mono" id="val-oc-ring-min">8x (0.8G)</span>
+                      </div>
+                      <input type="range" id="oc-ring-min" class="aero-slider cyan" min="8" max="45" step="1" value="8" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head">
+                        <label for="oc-ring-max">RING MAX RATIO <button type="button" class="help-tip" data-tip="Maximum L3 Ring/Cache ratio (bits 6:0 of MSR 0x620). Raising 42x→46x improves L3 bandwidth &amp; esports 1% lows.">?</button></label>
+                        <span class="fader-val mono" id="val-oc-ring-max">44x (4.4G)</span>
+                      </div>
+                      <input type="range" id="oc-ring-max" class="aero-slider" min="20" max="52" step="1" value="44" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head">
+                        <label for="oc-uncore-ring-mv">RING / CACHE mV <button type="button" class="help-tip" data-tip="FIVR Plane 2 voltage offset for L3 Cache/Ring stability.">?</button></label>
+                        <span class="fader-val mono" id="val-oc-uncore-ring-mv">+0 mV</span>
+                      </div>
+                      <input type="range" id="oc-uncore-ring-mv" class="aero-slider" min="-150" max="50" step="5" value="0" />
+                    </div>
+                    <div class="fader-row compact">
+                      <div class="fader-head">
+                        <label for="oc-uncore-sa-mv">SYSTEM AGENT mV <button type="button" class="help-tip" data-tip="FIVR Plane 3 System Agent offset (IMC / DDR5 stability).">?</button></label>
+                        <span class="fader-val mono" id="val-oc-uncore-sa-mv">+0 mV</span>
+                      </div>
+                      <input type="range" id="oc-uncore-sa-mv" class="aero-slider cyan" min="-100" max="50" step="5" value="0" />
+                    </div>
+                    <div class="fader-row compact fivr-span">
+                      <div class="fader-head">
+                        <label for="oc-uncore-igpu-mv">iGPU UNCORE VOLTAGE mV <button type="button" class="help-tip" data-tip="FIVR Plane 1 iGPU voltage offset (pairs with iGPU Max Clock OC above).">?</button></label>
+                        <span class="fader-val mono" id="val-oc-uncore-igpu-mv">+0 mV</span>
+                      </div>
+                      <input type="range" id="oc-uncore-igpu-mv" class="aero-slider cyan" min="-150" max="50" step="5" value="0" />
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </article>
+
             <!-- MSI Afterburner-Style Interactive GPU V/F Curve Editor -->
             <article class="panel oc-vf-panel" id="oc-vf-card">
               <div class="panel-header">
                 <div class="panel-title">
                   <span class="accent-pip"></span>
-                  <span data-i18n="oc.vf_title">RTX 5070 Ti — INTERACTIVE GPU V/F CURVE EDITOR</span>
+                  <span id="oc-vf-title" data-i18n="oc.vf_title">DISCRETE GPU — INTERACTIVE V/F CURVE EDITOR</span>
+                  <button type="button" class="help-tip" data-tip="MSI Afterburner-style Voltage/Frequency editor. Drag a point up for +MHz OC, then click FLATTEN AT SELECTED to cap max clock &amp; slash GPU wattage/heat!">?</button>
                 </div>
                 <div class="vf-header-actions">
                   <span class="mono vf-sel-readout" id="vf-selected-readout">900 mV · 2340 MHz (+0 MHz)</span>
@@ -1236,15 +1342,15 @@
                 </div>
 
                 <div class="policy-group">
-                  <span class="policy-label">HARDWARE TARGET</span>
+                  <span class="policy-label">HARDWARE TARGET <button type="button" class="help-tip" data-tip="Choose whether Auto-Scan tunes your discrete GPU (CUDA FP32 FMA / VRAM bandwidth) or CPU (24-core power/thermal sweet-spot, FIVR undervolt, or Turbo ratios).">?</button></span>
                   <div class="pill-group" id="scan-target-pills">
-                    <button class="seg-btn active" data-scantarget="gpu">RTX 5070 Ti GPU</button>
-                    <button class="seg-btn" data-scantarget="cpu">CORE ULTRA 9 275HX CPU</button>
+                    <button class="seg-btn active" id="scan-btn-gpu" data-scantarget="gpu">DISCRETE GPU</button>
+                    <button class="seg-btn" id="scan-btn-cpu" data-scantarget="cpu">PROCESSOR CPU</button>
                   </div>
                 </div>
 
                 <div class="policy-group">
-                  <span class="policy-label">VERIFICATION MODE</span>
+                  <span class="policy-label">VERIFICATION MODE <button type="button" class="help-tip" data-tip="Selects the exact self-verifying stress kernel stepped by Auto-Scan. Every step verifies bitwise checksums and watches dmesg for NVRM Xid or MCE errors.">?</button></span>
                   <div class="scan-mode-list" id="scan-mode-list">
                     <!-- Dynamically populated for GPU or CPU -->
                   </div>
@@ -1253,7 +1359,7 @@
                 <div class="fader-stack">
                   <div class="fader-row compact">
                     <div class="fader-head">
-                      <label for="scan-step-sec">STEP STRESS DURATION</label>
+                      <label for="scan-step-sec">STEP STRESS DURATION <button type="button" class="help-tip" data-tip="Seconds spent validating each clock/power increment before advancing. Longer duration catches borderline thermal/ECC instability.">?</button></label>
                       <span class="fader-val mono" id="val-scan-step-sec">4 s</span>
                     </div>
                     <input type="range" id="scan-step-sec" class="aero-slider cyan" min="2" max="10" step="1" value="4" />
@@ -1262,7 +1368,7 @@
 
                   <div class="fader-row compact">
                     <div class="fader-head">
-                      <label for="scan-max-temp">THERMAL GUARD CEILING</label>
+                      <label for="scan-max-temp">THERMAL GUARD CEILING <button type="button" class="help-tip" data-tip="Auto-Scan immediately halts stepping and backs off safely if silicon temperature reaches this ceiling.">?</button></label>
                       <span class="fader-val mono" id="val-scan-max-temp">85 °C</span>
                     </div>
                     <input type="range" id="scan-max-temp" class="aero-slider" min="75" max="92" step="1" value="85" />
@@ -1271,7 +1377,7 @@
 
                   <div class="fader-row compact">
                     <div class="fader-head">
-                      <label for="scan-backoff" id="lbl-scan-backoff">SAFETY BACKOFF MARGIN (CORE)</label>
+                      <label for="scan-backoff" id="lbl-scan-backoff">SAFETY BACKOFF MARGIN (CORE) <button type="button" class="help-tip" data-tip="Safety margin subtracted from the highest passing step to compute your rock-solid daily Verified Safe Result.">?</button></label>
                       <span class="fader-val mono" id="val-scan-backoff">30 MHz</span>
                     </div>
                     <input type="range" id="scan-backoff" class="aero-slider cyan" min="15" max="60" step="15" value="30" />
@@ -1327,9 +1433,190 @@
                 </div>
 
                 <!-- Live Scanner Log Console -->
-                <pre class="wmi-terminal mono scan-log-console" id="oc-scan-log">[AUTO-SCAN] Ready. Select RTX 5070 Ti GPU (CUDA FP32 FMA self-verifying kernel) or Core Ultra 9 275HX CPU and press START AUTO-SCAN.</pre>
+                <pre class="wmi-terminal mono scan-log-console" id="oc-scan-log">[AUTO-SCAN] Ready. Select Discrete GPU (CUDA FP32 FMA self-verifying kernel) or Processor CPU and press START AUTO-SCAN.</pre>
               </article>
             </div>
+          </div>
+
+          <!-- ==================== STRESS & BENCH TAB (NEW v3.0) ==================== -->
+          <div class="oc-tab-pane" id="oc-pane-bench">
+            <div class="bench-dual-grid">
+              <!-- LEFT: CPU Stress Test & Benchmark -->
+              <article class="panel bench-card">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip"></span>
+                    <span id="bench-cpu-title">CPU STRESS TEST &amp; BENCHMARK</span>
+                    <button type="button" class="help-tip" data-tip="Native compiled C AVX2/FMA FP64 + integer prime workload (-O3 -march=native -pthread). Benchmark runs 10s Single-Core + 15s All-Core for reproducible scores; Stress runs continuously with bitwise checksum validation.">?</button>
+                  </div>
+                  <span class="gate-badge mono" id="bench-cpu-badge">READY // FP64 FMA</span>
+                </div>
+
+                <div class="bench-config-row">
+                  <div class="policy-group">
+                    <span class="policy-label">WORKLOAD MODE <button type="button" class="help-tip" data-tip="Benchmark measures reproducible Single-Core &amp; Multi-Core scores in ~25s. Continuous Stress validates long-term thermal &amp; overclock stability.">?</button></span>
+                    <div class="pill-group" id="bench-cpu-mode-pills">
+                      <button class="seg-btn active" data-bcpumode="benchmark">BENCHMARK (1T + ALL)</button>
+                      <button class="seg-btn" data-bcpumode="stress">CONTINUOUS STRESS</button>
+                    </div>
+                  </div>
+                  <div class="policy-group">
+                    <span class="policy-label">STRESS DURATION <button type="button" class="help-tip" data-tip="Duration for Continuous Stress mode (∞ runs until manually stopped or thermal/checksum limit triggers).">?</button></span>
+                    <div class="pill-group four" id="bench-cpu-dur-pills">
+                      <button class="seg-btn active" data-bcpudur="60">1m</button>
+                      <button class="seg-btn" data-bcpudur="300">5m</button>
+                      <button class="seg-btn" data-bcpudur="900">15m</button>
+                      <button class="seg-btn" data-bcpudur="0">∞</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bench-sliders-pair">
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="bench-cpu-threads">WORKER THREADS <button type="button" class="help-tip" data-tip="Number of CPU threads spawned for multi-core benchmark/stress. Defaults to all online logical cores.">?</button></label>
+                      <span class="fader-val mono" id="val-bench-cpu-threads">24 T</span>
+                    </div>
+                    <input type="range" id="bench-cpu-threads" class="aero-slider cyan" min="1" max="24" step="1" value="24" />
+                  </div>
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="bench-cpu-maxtemp">THERMAL AUTO-STOP <button type="button" class="help-tip" data-tip="Immediately aborts CPU stress/benchmark if package temperature exceeds this threshold.">?</button></label>
+                      <span class="fader-val mono" id="val-bench-cpu-maxtemp">92 °C</span>
+                    </div>
+                    <input type="range" id="bench-cpu-maxtemp" class="aero-slider" min="75" max="98" step="1" value="92" />
+                  </div>
+                </div>
+
+                <div class="bench-metrics-grid mono">
+                  <div class="oc-tele-cell verified-cell">
+                    <span class="ot-k">SINGLE SCORE</span>
+                    <span class="ot-v" id="bcpu-single">--</span>
+                  </div>
+                  <div class="oc-tele-cell verified-cell">
+                    <span class="ot-k">MULTI SCORE</span>
+                    <span class="ot-v" id="bcpu-multi">--</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">PEAK GFLOP/S</span>
+                    <span class="ot-v" id="bcpu-gflops">--</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">AVG CLOCK</span>
+                    <span class="ot-v" id="bcpu-clock">-- MHz</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">TEMP / POWER</span>
+                    <span class="ot-v" id="bcpu-temppwr">--°C · --W</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">CHECKSUM</span>
+                    <span class="ot-v" id="bcpu-chk">STANDBY</span>
+                  </div>
+                </div>
+
+                <div class="oc-card-actions">
+                  <button class="action-btn primary" id="btn-bench-cpu-start">RUN CPU BENCHMARK</button>
+                  <button class="action-btn danger" id="btn-bench-cpu-stop" disabled>STOP</button>
+                </div>
+              </article>
+
+              <!-- RIGHT: GPU Stress Test & Benchmark -->
+              <article class="panel bench-card">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip cyan"></span>
+                    <span id="bench-gpu-title">GPU STRESS TEST &amp; BENCHMARK</span>
+                    <button type="button" class="help-tip" data-tip="Spawns an isolated CUDA PTX worker (FP32 FMA compute + 128MB GDDR7 bandwidth with bitwise verification, or OpenCL/CPU fallback). Worker exits cleanly upon completion so your dGPU immediately returns to 0.0W D3cold!">?</button>
+                  </div>
+                  <span class="gate-badge ok mono" id="bench-gpu-badge">ISOLATED // D3COLD SAFE</span>
+                </div>
+
+                <div class="bench-config-row">
+                  <div class="policy-group">
+                    <span class="policy-label">WORKLOAD MODE <button type="button" class="help-tip" data-tip="Benchmark measures Compute TFLOP/s + VRAM Bandwidth GB/s in ~20s. Continuous Stress validates GPU stability under sustained max TGP.">?</button></span>
+                    <div class="pill-group" id="bench-gpu-mode-pills">
+                      <button class="seg-btn active" data-bgpumode="benchmark">BENCHMARK (COMPUTE+VRAM)</button>
+                      <button class="seg-btn" data-bgpumode="stress">CONTINUOUS STRESS</button>
+                    </div>
+                  </div>
+                  <div class="policy-group">
+                    <span class="policy-label">STRESS DURATION <button type="button" class="help-tip" data-tip="Duration for Continuous GPU Stress mode (∞ runs until manually stopped or thermal/Xid/checksum guard triggers).">?</button></span>
+                    <div class="pill-group four" id="bench-gpu-dur-pills">
+                      <button class="seg-btn active" data-bgpuduration="60">1m</button>
+                      <button class="seg-btn" data-bgpuduration="300">5m</button>
+                      <button class="seg-btn" data-bgpuduration="900">15m</button>
+                      <button class="seg-btn" data-bgpuduration="0">∞</button>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="bench-sliders-pair">
+                  <div class="fader-row compact">
+                    <div class="fader-head">
+                      <label for="bench-gpu-maxtemp">GPU THERMAL STOP <button type="button" class="help-tip" data-tip="Immediately terminates the GPU worker if core temperature exceeds this ceiling.">?</button></label>
+                      <span class="fader-val mono" id="val-bench-gpu-maxtemp">85 °C</span>
+                    </div>
+                    <input type="range" id="bench-gpu-maxtemp" class="aero-slider cyan" min="70" max="90" step="1" value="85" />
+                  </div>
+                  <div class="bench-d3-pill mono">
+                    <span class="banner-dot cyan"></span>
+                    <span>Isolated worker exits cleanly → 0.0W D3cold resumes automatically</span>
+                  </div>
+                </div>
+
+                <div class="bench-metrics-grid mono">
+                  <div class="oc-tele-cell verified-cell">
+                    <span class="ot-k">GPU SCORE</span>
+                    <span class="ot-v" id="bgpu-score">--</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">COMPUTE TFLOP/S</span>
+                    <span class="ot-v" id="bgpu-tflops">--</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">VRAM GB/S</span>
+                    <span class="ot-v" id="bgpu-vram">--</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">PEAK CLOCK</span>
+                    <span class="ot-v" id="bgpu-clock">-- MHz</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">TEMP / TGP</span>
+                    <span class="ot-v" id="bgpu-temppwr">--°C · --W</span>
+                  </div>
+                  <div class="oc-tele-cell">
+                    <span class="ot-k">BITWISE CHECK</span>
+                    <span class="ot-v" id="bgpu-chk">STANDBY</span>
+                  </div>
+                </div>
+
+                <div class="oc-card-actions">
+                  <button class="action-btn cyan-btn" id="btn-bench-gpu-start">RUN GPU BENCHMARK</button>
+                  <button class="action-btn danger" id="btn-bench-gpu-stop" disabled>STOP</button>
+                </div>
+              </article>
+            </div>
+
+            <!-- Live Benchmark & Stress Telemetry Console -->
+            <article class="panel bench-console-panel">
+              <div class="panel-header">
+                <div class="panel-title">
+                  <span class="accent-pip emerald"></span>
+                  <span>LIVE BENCHMARK &amp; STRESS VERIFICATION CONSOLE</span>
+                  <button type="button" class="help-tip" data-tip="Streams real-time pass/fail checksum verification, clock/temp/wattage samples, and final reproducible benchmark scores.">?</button>
+                </div>
+                <div class="drv-console-head-right mono">
+                  <span class="gate-badge" id="bench-phase-badge">IDLE</span>
+                  <span class="panel-meta" id="bench-elapsed-meta">0.0s · 0 ERRORS</span>
+                </div>
+              </div>
+              <div class="scan-progress-track">
+                <i id="bench-progress-bar" style="width:0%"></i>
+              </div>
+              <pre class="wmi-terminal mono bench-log-console" id="bench-console-log">[BENCH/STRESS] Ready. Run a reproducible CPU (Single+Multi FP64 FMA) or GPU (CUDA FP32 + GDDR7 Bandwidth) benchmark, or engage continuous stress testing.</pre>
+            </article>
           </div>
         </section>
 
@@ -1831,12 +2118,14 @@
               <div class="panel-header">
                 <div class="panel-title">
                   <span class="accent-pip emerald"></span>
-                  <span>BATTERY ETA</span>
+                  <span>BATTERY POWER &amp; ETA</span>
                 </div>
                 <span class="panel-meta mono" id="sys-bat-pct-badge">80%</span>
               </div>
-              <div class="sys-eta-main mono" id="sys-bat-eta-val">AC Plugged</div>
-              <div class="sys-eta-sub mono" id="sys-bat-eta-sub">80% Battery Guard active</div>
+              <div class="sys-bat-power-line mono" id="sys-bat-power-val">0.0 W · AC BYPASS</div>
+              <div class="sys-eta-main mono" id="sys-bat-eta-val">AC Bypass (80% Held)</div>
+              <div class="sys-eta-sub mono" id="sys-bat-eta-sub">PSys Wall: --W · BAT1 Telemetry</div>
+              <div class="sys-gpu-wake-pill mono" id="sys-gpu-wake-pill">dGPU: 0.0W D3COLD (0 apps)</div>
             </article>
           </div>
 
@@ -1992,8 +2281,19 @@
                 <button type="button" class="help-tip" data-tip="HELION cross-checks your live DMI BIOS version against the HELION BIOS manifest, queries Linux LVFS (fwupdmgr) for NVMe/Microcode/TB4 firmware updates, and links directly to Acer's official support page. HELION never auto-flashes BIOS.">?</button>
               </div>
               <div class="bios-header-actions">
+                <span class="gate-badge mono" id="bios-fwattr-pill" title="Checks /sys/class/firmware-attributes for Linux WMI BIOS configuration support">BIOS KNOBS: PROBE</span>
                 <button class="action-btn primary mini-btn" id="btn-bios-check-updates">CHECK FOR UPDATES</button>
-                <button class="action-btn cyan-btn mini-btn" id="btn-bios-open-acer">OPEN ACER PHN16-73 BIOS PAGE ↗</button>
+                <button class="action-btn cyan-btn mini-btn" id="btn-bios-open-acer">OPEN ACER BIOS PAGE ↗</button>
+                <button class="action-btn danger mini-btn" id="btn-bios-reboot-uefi">REBOOT TO UEFI BIOS SETUP</button>
+              </div>
+            </div>
+
+            <!-- Inline Reboot-to-UEFI Confirmation Guard -->
+            <div class="drv-confirm-bar hidden" id="bios-uefi-confirm-bar">
+              <span><strong>CONFIRM REBOOT TO UEFI FIRMWARE SETUP:</strong> This executes <code>systemctl reboot --firmware-setup</code> immediately to enter BIOS Setup (Secure Boot / Hardware Config). Save open work first!</span>
+              <div class="drv-confirm-btns">
+                <button class="action-btn danger mini-btn" id="btn-bios-uefi-confirm-yes">CONFIRM REBOOT TO UEFI</button>
+                <button class="action-btn mini-btn" id="btn-bios-uefi-confirm-no">CANCEL</button>
               </div>
             </div>
 
@@ -2332,16 +2632,16 @@
                 <div class="panel-header">
                   <div class="panel-title">
                     <span class="accent-pip"></span>
-                    <span data-i18n="settings.about">ABOUT HELION // PHN16-73</span>
+                    <span id="about-title" data-i18n="settings.about">ABOUT HELION // UNIVERSAL EDITION</span>
                   </div>
-                  <span class="panel-meta mono">v1.1.0-PHN16-73</span>
+                  <span class="panel-meta mono" id="about-ver">v3.0-UNIVERSAL</span>
                 </div>
                 <div class="about-grid mono">
-                  <div><span>CHASSIS</span><strong>Acer Predator Helios Neo 16 AI (PHN16-73)</strong></div>
-                  <div><span>MAINBOARD</span><strong>Macan_ARX · BIOS V1.28</strong></div>
-                  <div><span>SILICON</span><strong>Intel Core Ultra 9 275HX (8P + 16E)</strong></div>
-                  <div><span>GRAPHICS</span><strong>RTX 5070 Ti Mobile (GB205M) + Arrow Lake iGPU</strong></div>
-                  <div><span>STACK</span><strong>Fedora 45 · GTK4 + WebKit6 · helion_ec + NVML</strong></div>
+                  <div><span>CHASSIS</span><strong id="about-chassis">Detecting Chassis...</strong></div>
+                  <div><span>MAINBOARD</span><strong id="about-board">Detecting Board &amp; BIOS...</strong></div>
+                  <div><span>SILICON</span><strong id="about-cpu">Detecting Processor...</strong></div>
+                  <div><span>GRAPHICS</span><strong id="about-gpu">Detecting GPUs...</strong></div>
+                  <div><span>STACK</span><strong>Fedora Linux · GTK4 + WebKit6 · helion_ec + NVML</strong></div>
                 </div>
               </article>
             </div>
@@ -2349,23 +2649,24 @@
         </section>
 
         <!-- ==================================================================
-             VIEW 8: BUILT-IN MANUAL, STEP-BY-STEP GUIDE & 275HX / RTX 5070 Ti PLAYBOOK
+             VIEW 8: BUILT-IN MANUAL, MULTI-HARDWARE PLAYBOOKS & SECURE BOOT / UVP GUIDE
         ================================================================== -->
         <section class="deck-view" id="view-manual">
           <div class="oc-header-strip">
             <div class="oc-header-left">
               <div class="oc-studio-title">
                 <span class="accent-pip cyan"></span>
-                <span>HELION OPERATOR MANUAL &amp; TUNING PLAYBOOK</span>
+                <span>HELION OPERATOR MANUAL &amp; UNIVERSAL TUNING PLAYBOOKS</span>
               </div>
-              <div class="pill-group manual-subtabs" id="manual-subtabs" role="tablist">
+              <div class="pill-group manual-subtabs four" id="manual-subtabs" role="tablist">
                 <button class="seg-btn active" data-mtab="guide">STEP-BY-STEP BY TAB</button>
-                <button class="seg-btn" data-mtab="playbook">275HX + 5070 Ti PLAYBOOK</button>
+                <button class="seg-btn" data-mtab="playbook">HARDWARE PLAYBOOKS</button>
+                <button class="seg-btn" data-mtab="security">SECURE BOOT &amp; UVP</button>
                 <button class="seg-btn" data-mtab="recovery">TROUBLESHOOTING &amp; RECOVERY</button>
               </div>
             </div>
             <div class="manual-search-wrap">
-              <input type="search" id="manual-search-input" class="aero-input search" placeholder="Search PL1, V/F curve, MOK, GDDR7..." />
+              <input type="search" id="manual-search-input" class="aero-input search" placeholder="Search PL1, V/F curve, UVP, D3cold..." />
             </div>
           </div>
 
@@ -2385,96 +2686,130 @@
             <div class="guide-steps-grid" id="guide-steps-container"></div>
           </div>
 
-          <!-- SUB-TAB 2: 275HX + RTX 5070 Ti COMMUNITY TUNING PLAYBOOK -->
+          <!-- SUB-TAB 2: MULTI-HARDWARE COMMUNITY TUNING PLAYBOOKS -->
           <div class="manual-pane" id="manual-pane-playbook">
+            <div class="playbook-selector-bar">
+              <div class="pb-sel-group">
+                <span class="policy-label">CPU PLAYBOOK PROFILE</span>
+                <select id="pb-cpu-select" class="aero-select">
+                  <option value="intel_275hx">Intel Core Ultra 9 275HX (Arrow Lake-HX · 8P+16E)</option>
+                  <option value="intel_14900hx">Intel Core i9-14900HX / i7-14700HX (Raptor Lake-HX)</option>
+                  <option value="amd_7945hx">AMD Ryzen 9 7945HX / 9955HX (Dragon / Fire Range)</option>
+                  <option value="amd_hx370">AMD Ryzen AI 9 HX 370 / 8945HS (Strix / Hawk Point)</option>
+                </select>
+              </div>
+              <div class="pb-sel-group">
+                <span class="policy-label">GPU PLAYBOOK PROFILE</span>
+                <select id="pb-gpu-select" class="aero-select">
+                  <option value="nv_rtx50">NVIDIA RTX 5070 Ti / 5080 / 5090 Mobile (Blackwell GDDR7)</option>
+                  <option value="nv_rtx40_hi">NVIDIA RTX 4080 / 4090 Mobile (Ada 150–175W)</option>
+                  <option value="nv_rtx40_mid">NVIDIA RTX 4060 / 4070 Mobile (Ada 105–140W)</option>
+                  <option value="amd_rx7000">AMD Radeon RX 7700S / 7900M (RDNA 3 SmartShift)</option>
+                </select>
+              </div>
+              <span class="gate-badge ok mono" id="pb-autodetect-badge">AUTO-DETECTED HARDWARE</span>
+            </div>
+
             <div class="playbook-split-grid">
-              <!-- CPU Playbook Column -->
+              <!-- Dynamic CPU Playbook Column -->
               <article class="panel playbook-col">
                 <div class="panel-header">
                   <div class="panel-title">
                     <span class="accent-pip"></span>
-                    <span>INTEL CORE ULTRA 9 275HX — COMMUNITY TUNING PLAYBOOK</span>
+                    <span id="pb-cpu-title">INTEL CORE ULTRA 9 275HX — TUNING PLAYBOOK</span>
                   </div>
-                  <span class="panel-meta mono">ARROW LAKE-HX · 8P+16E</span>
+                  <span class="panel-meta mono" id="pb-cpu-meta">ARROW LAKE-HX · 8P+16E</span>
                 </div>
-
-                <div class="playbook-notes">
-                  <p><strong>DLVR &amp; Thermal Behavior:</strong> 275HX uses per-core Digital Linear Voltage Regulators. Even with Secure Boot ON, <strong>PL1/PL2/PL4</strong> and hardware-native <strong>Intel DTT TCC Offset (85–90°C)</strong> eliminate 100°C thermal throttling in Cinebench R23/2024 without losing burst snap.</p>
-                  <p><strong>Favored Silicon &amp; Ratios:</strong> Cores <code>P01</code> &amp; <code>P05</code> (marked ★) are Intel Turbo Boost Max 3.0 <strong>5.4 GHz</strong> bins (others 5.3 GHz, E-cores 4.7 GHz). Capping P-cores to <code>5000–5100 MHz</code> drops sustained wattage by ~18W; exceeding 54x (<code>MSR 0x1AD</code>) or applying <strong>-40mV to -50mV FIVR undervolts</strong> (<code>MSR 0x150</code>) requires Secure Boot Disabled + unlocked BIOS.</p>
-                </div>
-
-                <div class="recipe-stack">
-                  <div class="recipe-card">
-                    <div class="rc-info">
-                      <div class="rc-head"><span>275HX Cool Daily &amp; Whisper</span><span class="mono rc-spec">PL1 65W · PL2 115W · TCC 85°C · P-Max 5.0G · Bal-Pwr</span></div>
-                      <p>Ideal for coding, browsing &amp; quiet fan curves with sub-80°C peak thermals.</p>
-                    </div>
-                    <button class="action-btn primary mini-btn" data-commpreset="275hx_cool_daily">APPLY THIS RECIPE</button>
-                  </div>
-
-                  <div class="recipe-card">
-                    <div class="rc-info">
-                      <div class="rc-head"><span>275HX Gaming Balanced Sweet-Spot</span><span class="mono rc-spec">PL1 95W · PL2 150W · PL4 291W · TCC 88°C · HWP ON</span></div>
-                      <p>Maximizes GPU thermal headroom in combined 140W RTX + CPU gaming loads.</p>
-                    </div>
-                    <button class="action-btn primary mini-btn" data-commpreset="275hx_gaming_balanced">APPLY THIS RECIPE</button>
-                  </div>
-
-                  <div class="recipe-card danger-border">
-                    <div class="rc-info">
-                      <div class="rc-head"><span>275HX Max All-Core Benchmark</span><span class="mono rc-spec">PL1 145W · PL2 190W · PL4 320W · TCC 95°C · Perf</span></div>
-                      <p>Unlocks sustained Cinebench / Blender rendering throughput (pair with Turbo fans).</p>
-                    </div>
-                    <button class="action-btn danger mini-btn" data-commpreset="275hx_max_bench">APPLY THIS RECIPE</button>
-                  </div>
-                </div>
+                <div class="playbook-notes" id="pb-cpu-notes"></div>
+                <div class="recipe-stack" id="pb-cpu-recipes"></div>
               </article>
 
-              <!-- GPU Playbook Column -->
+              <!-- Dynamic GPU Playbook Column -->
               <article class="panel playbook-col">
                 <div class="panel-header">
                   <div class="panel-title">
                     <span class="accent-pip cyan"></span>
-                    <span>NVIDIA RTX 5070 Ti MOBILE — BLACKWELL GB205M PLAYBOOK</span>
+                    <span id="pb-gpu-title">NVIDIA RTX 5070 Ti / 5080 / 5090 MOBILE — PLAYBOOK</span>
                   </div>
-                  <span class="panel-meta mono">12GB GDDR7 · 140W TGP</span>
+                  <span class="panel-meta mono" id="pb-gpu-meta">BLACKWELL · GDDR7 · 140–175W</span>
                 </div>
+                <div class="playbook-notes" id="pb-gpu-notes"></div>
+                <div class="recipe-stack" id="pb-gpu-recipes"></div>
+              </article>
+            </div>
+          </div>
 
+          <!-- SUB-TAB 3: SECURE BOOT, UNDERVOLT PROTECTION (UVP) & D3COLD GUIDE (NEW v3.0) -->
+          <div class="manual-pane" id="manual-pane-security">
+            <div class="security-guide-grid">
+              <!-- Card 1: UEFI Secure Boot & Linux Lockdown -->
+              <article class="panel security-card">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip"></span>
+                    <span>1. UEFI SECURE BOOT &amp; LINUX LOCKDOWN</span>
+                  </div>
+                  <span class="gate-badge mono" id="sec-guide-sb-badge">LOCKDOWN=INTEGRITY</span>
+                </div>
                 <div class="playbook-notes">
-                  <p><strong>GDDR7 &amp; Core Offsets:</strong> Blackwell 12GB GDDR7 routinely clocks <strong>+1500 to +2000 MHz</strong> (golden samples +2500/+3000 MHz—always verify FPS/TFLOPs rises, as GDDR7 ECC silently retries before crashing!). Simple core offsets land at <strong>+250 to +350 MHz</strong> on 140W TGP.</p>
-                  <p><strong>140W V/F Curve Undervolting:</strong> Flattening the curve at <strong>875mV @ 2650 MHz</strong> slashes power by ~25–30W at near-stock FPS; <strong>925mV @ 2820–2900 MHz</strong> beats stock by +10–14% under 140W power limit. Watch Blackwell's shared Xbar/SYS rail at transitions—use <em>Auto-Scan</em> to verify checksum stability.</p>
+                  <p><strong>Why MSR Writes Are Blocked by Default:</strong> When UEFI Secure Boot is enabled, the Fedora kernel automatically activates <code>lockdown=integrity</code>, which denies writes to <code>/dev/cpu/*/msr</code> so unsigned code cannot modify CPU hardware registers.</p>
+                  <p><strong>What STILL Works 100% With Secure Boot ON:</strong></p>
+                  <ul class="sec-bullet-list">
+                    <li><strong style="color:var(--emerald)">✓</strong> CPU <strong>PL1 / PL2 / PL4 / Tau</strong> RAPL power limits &amp; <strong>Intel DTT TCC Thermal Ceiling</strong> (65–105°C)</li>
+                    <li><strong style="color:var(--emerald)">✓</strong> All <strong>NVIDIA NVML GPU OC</strong> (Core/VRAM offsets, V/F Curve flattening, TGP, Clock Locks, Auto-Scan)</li>
+                    <li><strong style="color:var(--emerald)">✓</strong> Live <strong>iGPU Clock Overclocking</strong> (Intel <code>i915/xe</code> &amp; AMD <code>amdgpu</code>), Per-Core cpufreq bounds, Fan Curves, RGB, and signed DKMS <code>helion_ec</code> (via MOK)</li>
+                  </ul>
+                  <p><strong>What Requires Secure Boot OFF (<code>lockdown=none</code>):</strong> Writing CPU <strong>FIVR Voltage Offsets (MSR <code>0x150</code>)</strong>, exceeding factory <strong>Turbo Ratios (MSR <code>0x1AD</code>)</strong>, and <strong>L3 Cache/Ring Ratio (MSR <code>0x620</code>)</strong>.</p>
+                  <p><strong>How to Toggle:</strong> Open <strong>DRIVERS → REBOOT TO UEFI BIOS SETUP</strong> (or tap <code>F2</code> at boot) → <em>Security</em> → set Supervisor Password if required → set <em>Secure Boot</em> to <strong>Disabled</strong> → <code>F10</code> Save &amp; Exit.</p>
                 </div>
+                <div class="sec-card-actions">
+                  <button class="action-btn primary mini-btn" id="btn-sec-goto-uefi">OPEN DRIVERS → REBOOT TO UEFI</button>
+                </div>
+              </article>
 
-                <div class="recipe-stack">
-                  <div class="recipe-card">
-                    <div class="rc-info">
-                      <div class="rc-head"><span>RTX 5070 Ti Cool Efficiency UV (875mV)</span><span class="mono rc-spec">875mV @ 2650 MHz Flatten · +1500 GDDR7 · 115W · 80°C</span></div>
-                      <p>Whisper-quiet 1440p/1600p gaming with ~10°C cooler GPU &amp; zero power-limit bouncing.</p>
-                    </div>
-                    <button class="action-btn cyan-btn mini-btn" data-commpreset="rtx_uv_875">APPLY THIS RECIPE</button>
+              <!-- Card 2: Undervolt Protection (UVP), IA32_OC_LOCK & Arrow Lake DLVR -->
+              <article class="panel security-card">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip cyan"></span>
+                    <span>2. UNDERVOLT PROTECTION (UVP) &amp; IA32_OC_LOCK</span>
                   </div>
+                  <span class="gate-badge mono" id="sec-guide-oclock-badge">MSR 0x194 BIT 20</span>
+                </div>
+                <div class="playbook-notes">
+                  <p><strong>Plundervolt Mitigation (CVE-2019-11157):</strong> Following the Plundervolt fault-injection vulnerability, OEM UEFI firmware sets bit 20 (<code>IA32_OC_LOCK</code>) of <code>MSR 0x194</code> during early POST. Because this bit is <strong>hardware write-once until cold reset</strong>, Linux cannot clear it at runtime.</p>
+                  <p><strong>Arrow Lake-HX DLVR Architecture:</strong> On Intel Core Ultra 200HX (e.g. 275HX), each core uses an on-die <strong>Digital Linear Voltage Regulator (DLVR)</strong>. Modern Acer InsydeH2O BIOS releases enable Intel Undervolt Protection (UVP), clamping or ignoring legacy <code>MSR 0x150</code> mailbox undervolts even when Secure Boot is off.</p>
+                  <p><strong>Your Best Zero-Lock Alternatives (Work Right Now!):</strong></p>
+                  <ul class="sec-bullet-list">
+                    <li>Use <strong>TCC Temp Ceiling (85–88°C) + PL1 95W</strong> in <code>OC → BASIC</code> to cut CPU heat by 12–15°C with near-zero gaming FPS loss.</li>
+                    <li>Use <strong>GPU V/F Curve Flattening (875mV / 925mV)</strong> in <code>OC → EXPERT</code> to slash dGPU heat by 25–30W while gaining +10% FPS under 140W TGP!</li>
+                  </ul>
+                </div>
+              </article>
 
-                  <div class="recipe-card">
-                    <div class="rc-info">
-                      <div class="rc-head"><span>RTX 5070 Ti Balanced UV+OC (925mV)</span><span class="mono rc-spec">925mV @ 2820 MHz Flatten · +2000 GDDR7 · 140W · 83°C</span></div>
-                      <p>Community gold-standard 140W gaming curve: higher sustained clocks &amp; flatter frame times.</p>
-                    </div>
-                    <button class="action-btn cyan-btn mini-btn" data-commpreset="rtx_uv_925">APPLY THIS RECIPE</button>
+              <!-- Card 3: 5W P8 GPU Idle vs 0.0W D3cold Sleep -->
+              <article class="panel security-card">
+                <div class="panel-header">
+                  <div class="panel-title">
+                    <span class="accent-pip emerald"></span>
+                    <span>3. 5W P8 IDLE vs 0.0W D3COLD GPU SLEEP</span>
                   </div>
-
-                  <div class="recipe-card danger-border">
-                    <div class="rc-info">
-                      <div class="rc-head"><span>RTX 5070 Ti Max Benchmark OC</span><span class="mono rc-spec">+275 MHz Core · +2000 GDDR7 · 140W TGP · 86°C Cap</span></div>
-                      <p>Full 140W Blackwell boost ceiling for 3D benchmarks &amp; peak FPS runs.</p>
-                    </div>
-                    <button class="action-btn danger mini-btn" data-commpreset="rtx_max_oc">APPLY THIS RECIPE</button>
-                  </div>
+                  <span class="gate-badge ok mono">RTD3 POWER GUARD</span>
+                </div>
+                <div class="playbook-notes">
+                  <p><strong>Why a Discrete GPU Sits at 5W (P8) Instead of 0.0W (D3cold):</strong> If <em>any</em> desktop process opens <code>/dev/nvidia0</code> or initializes EGL/Vulkan via NVIDIA's GLVND vendor file (<code>10_nvidia.json</code>), the Linux PCIe power manager cannot transition the dGPU into <strong>D3cold</strong> — burning ~5–8W continuously on battery.</p>
+                  <p><strong>How HELION Solves This Automatically:</strong></p>
+                  <ul class="sec-bullet-list">
+                    <li><strong>Mesa iGPU Compositing Pin:</strong> HELION pins its own GTK4/WebKitGTK process strictly to Mesa (<code>DRI_PRIME=0</code>, <code>50_mesa.json</code>, Mesa Vulkan ICD) so opening HELION <em>never</em> wakes your dGPU!</li>
+                    <li><strong>Non-Waking Telemetry &amp; Wake Inspector:</strong> HELION checks PCIe sysfs <code>runtime_status</code> before touching NVML, and scans <code>/proc/*/fd</code> symlinks in <strong>OC</strong> &amp; <strong>SYSTEM</strong> to show you exactly which app (e.g. Steam, Electron, browsers) is holding <code>/dev/nvidia0</code> awake.</li>
+                    <li><strong>Isolated GPU Benchmarks:</strong> HELION's <code>STRESS &amp; BENCH</code> and <code>AUTO-SCAN</code> run CUDA in a short-lived child process that exits cleanly, letting D3cold resume within seconds!</li>
+                  </ul>
                 </div>
               </article>
             </div>
           </div>
 
-          <!-- SUB-TAB 3: TROUBLESHOOTING & RECOVERY -->
+          <!-- SUB-TAB 4: TROUBLESHOOTING & RECOVERY -->
           <div class="manual-pane" id="manual-pane-recovery">
             <div class="manual-cards-grid" id="manual-cards-grid">
               <article class="panel manual-card" data-msearch="reset stock recovery crash unstable oc">

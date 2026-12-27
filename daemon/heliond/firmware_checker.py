@@ -298,8 +298,31 @@ class FirmwareChecker:
 
         lvfs = _query_lvfs(refresh_lvfs=bool(refresh_lvfs))
 
+        # Detect /sys/class/firmware-attributes/ (exposed by Dell/Lenovo/HP BIOS WMI, absent on Acer InsydeH2O)
+        fa_root = Path("/sys/class/firmware-attributes")
+        fa_supported = False
+        fa_count = 0
+        if fa_root.is_dir():
+            try:
+                drivers = [d for d in fa_root.iterdir() if d.is_dir()]
+                for drv_dir in drivers:
+                    attr_dir = drv_dir / "attributes"
+                    if attr_dir.is_dir():
+                        fa_count += sum(1 for a in attr_dir.iterdir() if a.is_dir())
+                fa_supported = len(drivers) > 0
+            except OSError:
+                pass
+        fa_note = (
+            f"Linux firmware-attributes exposed ({fa_count} BIOS settings available)."
+            if fa_supported
+            else "Not exposed by Acer InsydeH2O firmware (Linux /sys/class/firmware-attributes is absent; use Reboot to UEFI BIOS Setup to change Secure Boot or BIOS options)."
+        )
+
         return {
             "checked_at": round(time.time(), 2),
+            "bios_attributes_supported": fa_supported,
+            "bios_attributes_count": fa_count,
+            "note": fa_note,
             "bios": {
                 "model_code": model_code,
                 "product_name": product_name,
@@ -314,6 +337,9 @@ class FirmwareChecker:
                 "manifest_notes": manifest_notes,
                 "status": bios_status,
                 "official_acer_url": official_url,
+                "bios_attributes_supported": fa_supported,
+                "bios_attributes_count": fa_count,
+                "bios_attributes_note": fa_note,
             },
             "lvfs": lvfs,
         }

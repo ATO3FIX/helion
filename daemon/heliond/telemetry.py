@@ -43,6 +43,7 @@ class TelemetryReader:
         self._rapl_last_watts: Dict[str, Optional[float]] = {}
         self._static_system: Optional[Dict[str, Any]] = None
         self._cpu_model: Optional[str] = None
+        self._cpu_vendor: Optional[str] = None
         self._p_cores: set[int] = set()
         self._e_cores: set[int] = set()
         self._nvidia_smi_path: Optional[str] = shutil.which("nvidia-smi")
@@ -128,8 +129,26 @@ class TelemetryReader:
         self._cpu_model = platform.processor() or "Unknown CPU"
         return self._cpu_model
 
+    def _get_cpu_vendor(self) -> str:
+        if self._cpu_vendor is not None:
+            return self._cpu_vendor
+        raw = read_text("/proc/cpuinfo", "")
+        if raw:
+            for line in raw.splitlines():
+                if line.lower().startswith("vendor_id"):
+                    val = line.split(":", 1)[1].strip().lower()
+                    if "intel" in val:
+                        self._cpu_vendor = "intel"
+                    elif "amd" in val:
+                        self._cpu_vendor = "amd"
+                    else:
+                        self._cpu_vendor = "other"
+                    return self._cpu_vendor
+        self._cpu_vendor = "other"
+        return self._cpu_vendor
+
     def _read_coretemp_map(self) -> Tuple[Optional[float], Dict[int, float]]:
-        """Read Intel coretemp hwmon -> (package_temp_c, {topology_core_id: temp_c})."""
+        """Read Intel coretemp OR AMD k10temp/zenpower hwmon -> (package_temp_c, {topology_core_id: temp_c})."""
         pkg_temp: Optional[float] = None
         core_temps: Dict[int, float] = {}
         hwmon_root = Path("/sys/class/hwmon")
@@ -137,24 +156,36 @@ class TelemetryReader:
             return pkg_temp, core_temps
 
         for hdir in sorted(hwmon_root.iterdir()):
-            if read_text(hdir / "name") != "coretemp":
-                continue
-            for lbl_path in hdir.glob("temp*_label"):
-                label = read_text(lbl_path, "") or ""
-                inp_path = Path(str(lbl_path).replace("_label", "_input"))
-                val_mc = read_int(inp_path)
-                if val_mc is None:
-                    continue
-                temp_c = round(val_mc / 1000.0, 1)
-                if label.startswith("Package id"):
-                    if pkg_temp is None or temp_c > pkg_temp:
-                        pkg_temp = temp_c
-                elif label.startswith("Core "):
-                    try:
-                        cid = int(label.split()[1])
-                        core_temps[cid] = temp_c
-                    except (ValueError, IndexError):
-                        pass
+            hname = (read_text(hdir / "name") or "").lower()
+            if hname == "coretemp":
+                for lbl_path in hdir.glob("temp*_label"):
+                    label = read_text(lbl_path, "") or ""
+                    inp_path = Path(str(lbl_path).replace("_label", "_input"))
+                    val_mc = read_int(inp_path)
+                    if val_mc is None:
+                        continue
+                    temp_c = round(val_mc / 1000.0, 1)
+                    if label.startswith("Package id"):
+                        if pkg_temp is None or temp_c > pkg_temp:
+                            pkg_temp = temp_c
+                    elif label.startswith("Core "):
+                        try:
+                            cid = int(label.split()[1])
+                            core_temps[cid] = temp_c
+                        except (ValueError, IndexError):
+                            pass
+            elif hname in ("k10temp", "zenpower"):
+                # AMD Ryzen Tctl / Tdie / Tccd1 / Tccd2
+                for inp_path in sorted(hdir.glob("temp*_input")):
+                    val_mc = read_int(inp_path)
+                    if val_mc is None:
+                        continue
+                    temp_c = round(val_mc / 1000.0, 1)
+                    lbl_path = Path(str(inp_path).replace("_input", "_label"))
+                    label = (read_text(lbl_path, "") or "").lower()
+                    if label in ("tdie", "tctl") or (pkg_temp is None and label == ""):
+                        if label == "tdie" or pkg_temp is None:
+                            pkg_temp = temp_c
         return pkg_temp, core_temps
 
     def _read_rapl(self) -> Dict[str, Optional[float]]:
@@ -301,7 +332,8 @@ class TelemetryReader:
             min_mhz = round((min_khz or 0) / 1000.0, 1)
             hw_max_mhz = round((hw_max_khz or max_khz or 0) / 1000.0, 1)
             hw_min_mhz = round((hw_min_khz or min_khz or 800000) / 1000.0, 1)
-            favored = bool(kind == "P" and hw_max_mhz >= 5400.0)
+            amd_hp = read_int(cdir / "cpufreq/amd_pstate_highest_perf")
+            favored = bool((kind == "P" and hw_max_mhz >= 5400.0) or (amd_hp is not None and amd_hp > 166))
 
             if online and freq_mhz > 0:
                 online_freqs.append(freq_mhz)
@@ -347,10 +379,15 @@ class TelemetryReader:
         governor = read_text("/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor", "unknown") or "unknown"
         epp = read_text("/sys/devices/system/cpu/cpu0/cpufreq/energy_performance_preference", "unknown") or "unknown"
         no_turbo = read_int("/sys/devices/system/cpu/intel_pstate/no_turbo")
-        turbo_enabled = True if no_turbo is None else (no_turbo == 0)
+        if no_turbo is not None:
+            turbo_enabled = (no_turbo == 0)
+        else:
+            amd_boost = read_int("/sys/devices/system/cpu/cpufreq/boost")
+            turbo_enabled = True if amd_boost is None else (amd_boost == 1)
 
         return {
             "model": self._get_cpu_model(),
+            "vendor": self._get_cpu_vendor(),
             "usage_percent": total_usage,
             "package_temp_c": pkg_temp,
             "avg_freq_mhz": avg_freq,
@@ -479,6 +516,49 @@ class TelemetryReader:
                                 if p_uw is not None:
                                     dgpu["power_w"] = round(p_uw / 1_000_000.0, 1)
                                 break
+                elif pci_id.startswith("1002:"):
+                    # AMD Radeon iGPU or dGPU (amdgpu)
+                    busy = read_int(dev_dir / "gpu_busy_percent")
+                    vram_used = read_int(dev_dir / "mem_info_vram_used")
+                    vram_total = read_int(dev_dir / "mem_info_vram_total")
+                    amd_temp = None
+                    amd_pwr = None
+                    amd_cap = None
+                    hwmon_dir = dev_dir / "hwmon"
+                    if hwmon_dir.is_dir():
+                        for h in hwmon_dir.iterdir():
+                            t_mc = read_int(h / "temp2_input") or read_int(h / "temp1_input")
+                            if t_mc is not None:
+                                amd_temp = round(t_mc / 1000.0, 1)
+                            p_uw = read_int(h / "power1_average") or read_int(h / "power1_input")
+                            if p_uw is not None:
+                                amd_pwr = round(p_uw / 1_000_000.0, 1)
+                            cap_uw = read_int(h / "power1_cap")
+                            if cap_uw is not None:
+                                amd_cap = round(cap_uw / 1_000_000.0, 1)
+                            break
+                    if vram_total and vram_total >= 4 * (1024 ** 3):
+                        dgpu.update(
+                            {
+                                "name": f"AMD Radeon Discrete GPU ({pci_id})",
+                                "driver": driver,
+                                "pci": short_pci,
+                                "runtime_status": rt_status,
+                                "temp_c": amd_temp,
+                                "power_w": amd_pwr,
+                                "power_limit_w": amd_cap,
+                                "usage_percent": float(busy) if busy is not None else None,
+                                "vram_used_mb": round(vram_used / (1024.0 * 1024.0), 1) if vram_used is not None else None,
+                                "vram_total_mb": round(vram_total / (1024.0 * 1024.0), 1),
+                            }
+                        )
+                    elif igpu["driver"] == "unknown":
+                        igpu = {
+                            "name": f"AMD Radeon Integrated Graphics ({pci_id})",
+                            "driver": driver,
+                            "pci": short_pci,
+                            "status": rt_status,
+                        }
 
         return {"igpu": igpu, "dgpu": dgpu}
 
@@ -573,13 +653,16 @@ class TelemetryReader:
         self,
         battery_limiter: bool = False,
         usb_charging: bool = False,
+        psys_w: Optional[float] = None,
     ) -> Dict[str, Any]:
-        """Read AC adapter, BAT1 battery stats, and dual USB-C PD ports."""
+        """Read AC adapter, BAT1 battery stats (+W/-W signed power), and dual USB-C PD ports."""
         ps_root = Path("/sys/class/power_supply")
         ac_online = False
         bat_pct = 0
         bat_status = "Unknown"
         bat_power_w = 0.0
+        signed_power_w = 0.0
+        state_label = "Unknown"
         bat_voltage_v = 0.0
         bat_health_pct = 100.0
         bat_cycles = 0
@@ -597,6 +680,7 @@ class TelemetryReader:
 
                 elif ptype == "Battery" or pname.startswith("BAT"):
                     bat_status = uev.get("POWER_SUPPLY_STATUS", "Unknown")
+                    low_st = bat_status.lower()
                     try:
                         bat_pct = int(uev.get("POWER_SUPPLY_CAPACITY", "0"))
                     except ValueError:
@@ -612,12 +696,28 @@ class TelemetryReader:
 
                     p_uw = read_int(pdir / "power_now")
                     i_ua = read_int(pdir / "current_now")
+                    mag_w = 0.0
                     if p_uw is not None:
-                        bat_power_w = round(abs(p_uw) / 1_000_000.0, 2)
+                        mag_w = round(abs(p_uw) / 1_000_000.0, 2)
                     elif i_ua is not None and v_uv is not None:
-                        bat_power_w = round((abs(i_ua) * v_uv) / 1_000_000_000_000.0, 2)
-                    if bat_status.lower() == "discharging" and bat_power_w > 0:
-                        bat_power_w = -bat_power_w
+                        mag_w = round((abs(i_ua) * v_uv) / 1_000_000_000_000.0, 2)
+
+                    if low_st == "charging":
+                        signed_power_w = mag_w
+                        bat_power_w = mag_w
+                        state_label = "Charging"
+                    elif low_st == "discharging":
+                        signed_power_w = -mag_w if mag_w > 0 else 0.0
+                        bat_power_w = signed_power_w
+                        state_label = "Discharging"
+                    elif low_st == "full":
+                        signed_power_w = 0.0
+                        bat_power_w = 0.0
+                        state_label = "Full"
+                    else:
+                        signed_power_w = 0.0
+                        bat_power_w = 0.0
+                        state_label = "AC Bypass"
 
                     full = read_int(pdir / "charge_full") or read_int(pdir / "energy_full")
                     design = read_int(pdir / "charge_full_design") or read_int(pdir / "energy_full_design")
@@ -640,7 +740,10 @@ class TelemetryReader:
             "ac_online": ac_online,
             "battery_percent": bat_pct,
             "battery_status": bat_status,
+            "state_label": state_label,
             "battery_power_w": bat_power_w,
+            "signed_power_w": signed_power_w,
+            "psys_w": psys_w,
             "battery_voltage_v": bat_voltage_v,
             "battery_health_pct": bat_health_pct,
             "battery_cycles": bat_cycles,
@@ -739,6 +842,7 @@ class TelemetryReader:
             power = self.get_power_telemetry(
                 battery_limiter=bool(toggles_block.get("battery_limiter", False)),
                 usb_charging=bool(toggles_block.get("usb_charging", False)),
+                psys_w=cpu.get("rapl", {}).get("psys_w"),
             )
             # Keep turbo_boost toggle aligned with real sysfs
             merged_toggles = dict(toggles_block)

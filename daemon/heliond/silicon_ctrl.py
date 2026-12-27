@@ -204,11 +204,15 @@ class SiliconController:
         return default_pci if default_pci.exists() else None
 
     def set_turbo_boost(self, enabled: bool) -> Dict[str, Any]:
-        path = Path("/sys/devices/system/cpu/intel_pstate/no_turbo")
-        if not path.exists():
-            raise HardwareAccessError("intel_pstate/no_turbo is not available on this kernel", code="not_available")
-        write_text(path, "0" if enabled else "1")
-        return {"turbo_boost": bool(enabled)}
+        intel_path = Path("/sys/devices/system/cpu/intel_pstate/no_turbo")
+        if intel_path.exists():
+            write_text(intel_path, "0" if enabled else "1")
+            return {"turbo_boost": bool(enabled), "interface": "intel_pstate"}
+        amd_path = Path("/sys/devices/system/cpu/cpufreq/boost")
+        if amd_path.exists():
+            write_text(amd_path, "1" if enabled else "0")
+            return {"turbo_boost": bool(enabled), "interface": "cpufreq_boost"}
+        raise HardwareAccessError("Neither intel_pstate/no_turbo nor cpufreq/boost is available on this kernel", code="not_available")
 
     def set_cpu_policy(
         self,
@@ -608,8 +612,8 @@ class SiliconController:
             )
         return applied
 
-    def read_cpu_oc_telemetry(self, msr: Any = None) -> Dict[str, Any]:
-        """Read full 275HX OC state: MSR/MMIO RAPL + PL4, intel_pstate, P/E bounds, and MSR status."""
+    def read_cpu_oc_telemetry(self, msr: Any = None, igpu: Any = None) -> Dict[str, Any]:
+        """Read full CPU OC state: MSR/MMIO RAPL + PL4, intel_pstate/AMD boost, P/E bounds, Uncore/Ring, iGPU, and MSR."""
         msr_dom = Path("/sys/class/powercap/intel-rapl:0")
         mmio_dom = Path("/sys/class/powercap/intel-rapl-mmio:0")
 
@@ -631,6 +635,11 @@ class SiliconController:
         min_perf = read_int(pstate_dir / "min_perf_pct")
         max_perf = read_int(pstate_dir / "max_perf_pct")
         no_turbo = read_int(pstate_dir / "no_turbo")
+        if no_turbo is not None:
+            turbo_on = (no_turbo == 0)
+        else:
+            amd_boost = read_int("/sys/devices/system/cpu/cpufreq/boost")
+            turbo_on = True if amd_boost is None else (amd_boost == 1)
 
         def _cluster_range(cores: List[int], def_min: int, def_max: int) -> tuple[int, int]:
             mins: List[int] = []
@@ -677,6 +686,20 @@ class SiliconController:
                 "e_core_all_ratio": 45,
             }
         )
+        uncore_oc = (
+            msr.read_uncore_oc()
+            if (msr is not None and hasattr(msr, "read_uncore_oc"))
+            else {
+                "ring_min_ratio": 8,
+                "ring_max_ratio": 42,
+                "ring_mv": None,
+                "sa_mv": None,
+                "igpu_mv": None,
+                "can_write": False,
+                "reason": "MSR module not initialized",
+            }
+        )
+        igpu_oc = igpu.get_status() if igpu is not None else {"available": False, "vendor": "none"}
 
         return {
             "pl1_w": pl1_w if pl1_w is not None else mmio_pl1_w,
@@ -692,7 +715,8 @@ class SiliconController:
             "p_max_mhz": p_max_mhz,
             "e_min_mhz": e_min_mhz,
             "e_max_mhz": e_max_mhz,
-            "turbo_boost": True if no_turbo is None else (no_turbo == 0),
+            "turbo_boost": turbo_on,
+            "ryzenadj_available": bool(shutil.which("ryzenadj")),
             "p_core_max_ratio": ratio_summary["p_core_max_ratio"],
             "p_core_all_ratio": ratio_summary["p_core_all_ratio"],
             "e_core_max_ratio": ratio_summary["e_core_max_ratio"],
@@ -700,6 +724,8 @@ class SiliconController:
             "msr_status": msr_status,
             "voltage_offsets_mv": voltages,
             "turbo_ratios": turbo_ratios,
+            "uncore_oc": uncore_oc,
+            "igpu_oc": igpu_oc,
             "bounds": {
                 "basic_pl1_w": [PL1_MIN_W, PL1_MAX_W],
                 "basic_pl2_w": [PL2_MIN_W, PL2_MAX_W],

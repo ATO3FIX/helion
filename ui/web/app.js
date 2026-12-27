@@ -64,6 +64,14 @@
     driverJobPollTimer: null,
     firmwareStatus: null,
     firmwareChecking: false,
+    benchCpuMode: "benchmark",
+    benchCpuDur: 60,
+    benchGpuMode: "benchmark",
+    benchGpuDur: 60,
+    benchPollTimer: null,
+    pbCpuKey: "intel_275hx",
+    pbGpuKey: "nv_rtx50",
+    pbAutoDetected: false,
     pollTimerId: null,
     selectedPerCoreId: 1,
     perCoreDirty: false,
@@ -96,7 +104,7 @@
       reactive_source: "none",
     },
     rgbUserDirty: false,
-    slidersDirty: { rapl: false, policy: false, manualFan: false, ocGpu: false, ocCpu: false, ocVolt: false, ocRatios: false, tempLimits: false, vfCurve: false },
+    slidersDirty: { rapl: false, policy: false, manualFan: false, ocGpu: false, ocCpu: false, ocVolt: false, ocRatios: false, tempLimits: false, vfCurve: false, igpuOc: false, uncoreOc: false },
   };
 
   const lastText = new Map();
@@ -220,6 +228,16 @@
         return "BIOS & LVFS firmware status refreshed";
       case "open_url":
         return "Opened official support link in browser";
+      case "set_igpu_oc":
+        return `iGPU clocks applied (${params.min_mhz}–${params.max_mhz} MHz, Boost ${params.boost_mhz} MHz)`;
+      case "set_uncore_oc":
+        return `CPU Cache/Ring (${params.ring_min_ratio}x–${params.ring_max_ratio}x) & Uncore voltage applied`;
+      case "start_bench_stress":
+        return `Started ${String(params.target || "").toUpperCase()} ${String(params.mode || "benchmark").toUpperCase()}`;
+      case "stop_bench_stress":
+        return "Benchmark / Stress workload stopped";
+      case "reboot_to_uefi":
+        return "Rebooting to UEFI Firmware Setup...";
       default:
         return `Action completed: ${action}`;
     }
@@ -300,13 +318,6 @@
             <stop offset="70%" stop-color="#0D121C" />
             <stop offset="100%" stop-color="#070A0F" />
           </radialGradient>
-          <filter id="dialGlow" x="-30%" y="-30%" width="160%" height="160%">
-            <feGaussianBlur stdDeviation="3.5" result="blur" />
-            <feMerge>
-              <feMergeNode in="blur" />
-              <feMergeNode in="SourceGraphic" />
-            </feMerge>
-          </filter>
         </defs>
 
         <!-- Outer machined bezel -->
@@ -321,9 +332,10 @@
         <circle cx="${cx}" cy="${cy}" r="62" fill="url(#dialCoreGrad)" stroke="rgba(255,255,255,0.16)" stroke-width="1.4" />
         <circle cx="${cx}" cy="${cy}" r="54" fill="none" stroke="rgba(255,255,255,0.06)" stroke-width="1" />
 
-        <!-- Rotating kinetic needle assembly -->
+        <!-- Rotating kinetic needle assembly (zero SVG blur filter for buttery 60fps compositing) -->
         <g id="dial-needle-group" transform="rotate(-60 ${cx} ${cy})">
-          <polygon points="${cx},${cy - 86} ${cx - 5.5},${cy - 60} ${cx + 5.5},${cy - 60}" fill="#FF7A1A" id="dial-needle-tip" filter="url(#dialGlow)" />
+          <polygon points="${cx},${cy - 89} ${cx - 8},${cy - 59} ${cx + 8},${cy - 59}" fill="#FF7A1A" opacity="0.24" id="dial-needle-halo" />
+          <polygon points="${cx},${cy - 86} ${cx - 5.5},${cy - 60} ${cx + 5.5},${cy - 60}" fill="#FF7A1A" id="dial-needle-tip" />
           <line x1="${cx}" y1="${cy - 62}" x2="${cx}" y2="${cy - 44}" stroke="#FFFFFF" stroke-width="1.8" stroke-linecap="round" />
         </g>
 
@@ -344,14 +356,16 @@
     });
   }
 
-  function updateKineticDial(profile) {
+  function updateKineticDial(profile, force = false) {
     const key = PROFILE_META[profile] ? profile : "balanced";
+    if (!force && state.activeProfile === key && document.body.getAttribute("data-profile") === key) return;
     const meta = PROFILE_META[key];
     state.activeProfile = key;
     document.body.setAttribute("data-profile", key);
 
     const needleGroup = document.getElementById("dial-needle-group");
     const needleTip = document.getElementById("dial-needle-tip");
+    const needleHalo = document.getElementById("dial-needle-halo");
     const activeRing = document.getElementById("dial-active-ring");
     const centerLabel = document.getElementById("dial-center-label");
     const centerSub = document.getElementById("dial-center-sub");
@@ -360,6 +374,7 @@
 
     if (needleGroup) needleGroup.setAttribute("transform", `rotate(${meta.angle} 118 118)`);
     if (needleTip) needleTip.setAttribute("fill", meta.color);
+    if (needleHalo) needleHalo.setAttribute("fill", meta.color);
     if (activeRing) activeRing.setAttribute("stroke", meta.color);
     if (centerLabel) centerLabel.textContent = meta.label;
     if (centerSub) centerSub.setAttribute("fill", meta.color);
@@ -372,7 +387,7 @@
       dot.setAttribute("r", k === key ? "5.8" : "4.2");
     });
 
-    document.querySelectorAll("[data-profile]").forEach((btn) => {
+    document.querySelectorAll("button[data-profile]").forEach((btn) => {
       btn.classList.toggle("active", btn.getAttribute("data-profile") === key);
     });
   }
@@ -471,9 +486,43 @@
     const rgb = t.rgb || {};
     const view = state.activeView;
 
-    // Top bar identity & badges (always updated — memoized via lastText)
-    setText("top-hw-tag", `${sys.product_name || "PHN16-73"} · ${sys.board_name || "MACAN_ARX"}`);
-    setText("vital-kernel-meta", sys.kernel ? sys.kernel.split("-")[0] + " · FEDORA 45" : "FEDORA 45");
+    // Top bar identity & dynamic multi-hardware labels (always updated — memoized via lastText)
+    const prodName = sys.product_name || "Acer Laptop";
+    const boardName = sys.board_name || "System Board";
+    const cpuModelShort = String(cpu.model || "Processor")
+      .replace(/\(R\)|\(TM\)|Intel|AMD|CPU|@.*$/gi, "")
+      .replace(/\s+/g, " ")
+      .trim() || "Processor";
+    const dgpuNameShort = String(dgpu.name || "Discrete GPU")
+      .replace(/NVIDIA GeForce\s*/i, "")
+      .replace(/AMD Radeon\s*/i, "Radeon ")
+      .trim() || "Discrete GPU";
+    const coreCount = Array.isArray(cpu.cores) ? cpu.cores.length : 0;
+
+    setText("top-hw-tag", `${prodName} · ${boardName}`);
+    setText("vital-kernel-meta", sys.kernel ? sys.kernel.split("-")[0] + " · LINUX" : "FEDORA");
+    setText("vital-cpu-k", `SILICON // ${coreCount ? coreCount + "-CORE" : "CPU"}`);
+    setText("vital-cpu-title", cpuModelShort);
+    setText("vital-gpu-k", `DISCRETE GPU // ${String(dgpu.driver || "PCIe").toUpperCase()}`);
+    setText("vital-gpu-title", dgpuNameShort);
+    setText("oc-basic-gpu-title", `${dgpuNameShort.toUpperCase()} — QUICK OVERCLOCK`);
+    setText("oc-basic-cpu-title", `${cpuModelShort.toUpperCase()} — QUICK OVERCLOCK`);
+    setText("oc-exp-gpu-title", `${dgpuNameShort.toUpperCase()} — NVML EXPERT CONTROLS`);
+    setText("oc-exp-cpu-title", `${cpuModelShort.toUpperCase()} — FIVR VOLTAGE (MSR 0x150), ENVELOPE & RAW MSR`);
+    setText("oc-vf-title", `${dgpuNameShort.toUpperCase()} — INTERACTIVE V/F CURVE EDITOR`);
+    setText("scan-btn-gpu", `${dgpuNameShort.toUpperCase()} GPU`);
+    setText("scan-btn-cpu", `${cpuModelShort.toUpperCase()} CPU`);
+    setText("oc-pill-cpu-txt", `${cpuModelShort.split(" ").slice(-1)[0] || "CPU"} POWER/MSR`);
+    setText("oc-pill-gpu-txt", `${dgpuNameShort.slice(0, 14)} NVML`);
+    setText("bench-cpu-title", `${cpuModelShort.toUpperCase()} — STRESS & BENCHMARK`);
+    setText("bench-gpu-title", `${dgpuNameShort.toUpperCase()} — STRESS & BENCHMARK`);
+    setText("about-chassis", prodName);
+    setText("about-board", `${boardName} · BIOS ${sys.bios_version || "--"}`);
+    setText("about-cpu", `${cpu.model || cpuModelShort}${coreCount ? ` (${coreCount} threads)` : ""}`);
+    setText("about-gpu", `${dgpu.name || dgpuNameShort} + ${igpu.name || "Integrated GPU"}`);
+    if (!state.pbAutoDetected && (cpu.model || dgpu.name)) {
+      autoSelectHardwarePlaybooks(cpu.model || "", dgpu.name || "");
+    }
 
     const cpuTemp = cpu.package_temp_c;
     const pkgW = rapl.package_w;
@@ -752,7 +801,7 @@
   }
 
   function switchOcTab(tab) {
-    const valid = ["basic", "expert", "autoscan"];
+    const valid = ["basic", "expert", "autoscan", "bench"];
     const next = valid.includes(tab) ? tab : "basic";
     state.ocTab = next;
     document.querySelectorAll("#oc-mode-tabs .seg-btn").forEach((b) => {
@@ -761,6 +810,7 @@
     document.getElementById("oc-pane-basic")?.classList.toggle("active", next === "basic");
     document.getElementById("oc-pane-expert")?.classList.toggle("active", next === "expert");
     document.getElementById("oc-pane-autoscan")?.classList.toggle("active", next === "autoscan");
+    document.getElementById("oc-pane-bench")?.classList.toggle("active", next === "bench");
     if (next === "autoscan") {
       requestAnimationFrame(() => {
         if (ocScanChart) ocScanChart.resize();
@@ -770,6 +820,8 @@
       requestAnimationFrame(() => {
         if (gpuVfCurve) gpuVfCurve.resize();
       });
+    } else if (next === "bench") {
+      pollBenchStressStatus();
     }
   }
 
@@ -804,6 +856,16 @@
         : !armed
         ? "Arm EXPERT INTERLOCK to apply MSR 0x1AD Turbo Ratios"
         : "Write Turbo Ratio Multipliers via MSR 0x1AD";
+    }
+
+    const btnUncore = document.getElementById("btn-apply-uncore-oc");
+    if (btnUncore) {
+      btnUncore.disabled = !(armed && state.ocMsrCanWrite);
+      btnUncore.title = !state.ocMsrCanWrite
+        ? "Blocked by kernel lockdown or BIOS IA32_OC_LOCK"
+        : !armed
+        ? "Arm EXPERT INTERLOCK to apply MSR 0x620 Cache/Ring & Uncore OC"
+        : "Write CPU Cache/Ring Ratio (MSR 0x620) & Uncore voltages (MSR 0x150)";
     }
   }
 
@@ -1009,6 +1071,67 @@
     if (oc.scan) {
       renderAutoScanState(oc.scan);
     }
+
+    // Live GPU Wake Process Inspector (OC -> BASIC)
+    const wakeProcs = Array.isArray(gpu.wake_processes)
+      ? gpu.wake_processes
+      : Array.isArray(gpu.gpu_wake_processes)
+      ? gpu.gpu_wake_processes
+      : [];
+    const wakeStrip = document.getElementById("oc-gpu-wake-strip");
+    if (wakeStrip) {
+      wakeStrip.classList.toggle("awake-warn", wakeProcs.length > 0);
+      if (wakeProcs.length > 0) {
+        const listTxt = wakeProcs.slice(0, 4).map((p) => `${p.name} (${p.pid})`).join(", ");
+        setText("oc-gpu-wake-val", `HELD AWAKE BY: ${listTxt}${wakeProcs.length > 4 ? ` +${wakeProcs.length - 4}` : ""}`);
+      } else if (gpuSleeping) {
+        setText("oc-gpu-wake-val", "0 apps holding dGPU · 0.0W D3cold active");
+      } else {
+        setText("oc-gpu-wake-val", "0 user apps holding /dev/nvidia0 (P8 / driver idle)");
+      }
+    }
+
+    // Live iGPU Clock Control (works live with Secure Boot ON!)
+    const igpuOc = oc.igpu || oc.igpu_oc || cpu.igpu_oc || null;
+    if (igpuOc && typeof igpuOc === "object") {
+      const avail = Boolean(igpuOc.available);
+      const curM = igpuOc.cur_mhz != null ? Math.round(igpuOc.cur_mhz) : "--";
+      const hwMin = Math.round(igpuOc.hw_min_mhz ?? 300);
+      const hwMax = Math.round(igpuOc.hw_max_mhz ?? 2000);
+      setText("igpu-live-badge", avail ? `iGPU LIVE: ${curM} MHz (${String(igpuOc.vendor || "iGPU").toUpperCase()})` : "iGPU SYSFS N/A");
+      setText(
+        "igpu-hw-range-meta",
+        `HW Range: ${hwMin}–${hwMax} MHz · Vendor: ${String(igpuOc.vendor || "iGPU").toUpperCase()} · Current: ${curM} MHz`
+      );
+      for (const sid of ["oc-igpu-min", "oc-igpu-max", "oc-igpu-boost"]) {
+        const el = document.getElementById(sid);
+        if (el) { el.min = hwMin; el.max = hwMax; }
+      }
+      if (!state.slidersDirty.igpuOc && avail) {
+        if (igpuOc.min_mhz != null) setSlider("oc-igpu-min", "val-oc-igpu-min", Math.round(igpuOc.min_mhz), " MHz");
+        if (igpuOc.max_mhz != null) setSlider("oc-igpu-max", "val-oc-igpu-max", Math.round(igpuOc.max_mhz), " MHz");
+        if (igpuOc.boost_mhz != null) setSlider("oc-igpu-boost", "val-oc-igpu-boost", Math.round(igpuOc.boost_mhz), " MHz");
+      }
+    }
+
+    // CPU Cache / Ring Ratio (MSR 0x620) & Uncore Voltages
+    const uncore = cpu.uncore_oc || null;
+    if (uncore && !state.slidersDirty.uncoreOc) {
+      if (uncore.ring_min_ratio != null) setRatioSlider("oc-ring-min", "val-oc-ring-min", Math.round(uncore.ring_min_ratio));
+      if (uncore.ring_max_ratio != null) setRatioSlider("oc-ring-max", "val-oc-ring-max", Math.round(uncore.ring_max_ratio));
+      if (uncore.ring_mv != null) setSliderSigned("oc-uncore-ring-mv", "val-oc-uncore-ring-mv", Math.round(uncore.ring_mv), " mV");
+      if (uncore.sa_mv != null) setSliderSigned("oc-uncore-sa-mv", "val-oc-uncore-sa-mv", Math.round(uncore.sa_mv), " mV");
+      if (uncore.igpu_mv != null) setSliderSigned("oc-uncore-igpu-mv", "val-oc-uncore-igpu-mv", Math.round(uncore.igpu_mv), " mV");
+    }
+
+    // Live Bench/Stress telemetry sync
+    if (oc.bench_stress) {
+      renderBenchStress(oc.bench_stress);
+    }
+
+    // Update Secure Boot & UVP guide live badges
+    setText("sec-guide-sb-badge", `LOCKDOWN: ${lockMode}`);
+    setText("sec-guide-oclock-badge", `IA32_OC_LOCK: ${msr.oc_locked === true ? "LOCKED" : msr.oc_locked === false ? "UNLOCKED" : "MSR 0x194"}`);
 
     // Thermal Ceiling Limits (HW TCC + GPU Guard)
     const tl = oc.temp_limits || {};
@@ -1293,6 +1416,22 @@
         "data-url",
         bios.official_acer_url || `https://www.acer.com/us-en/support/product-support/${modelCode}/downloads`
       );
+    }
+
+    // BIOS firmware-attributes status pill
+    const fwAttrSupported = Boolean(fw.bios_attributes_supported || bios.bios_attributes_supported);
+    const fwAttrCount = Number(fw.bios_attributes_count ?? bios.bios_attributes_count ?? 0);
+    const fwAttrEl = document.getElementById("bios-fwattr-pill");
+    if (fwAttrEl) {
+      if (fwAttrSupported) {
+        setText("bios-fwattr-pill", `BIOS KNOBS: ${fwAttrCount} EXPOSED`);
+        fwAttrEl.className = "gate-badge ok mono";
+      } else {
+        setText("bios-fwattr-pill", "BIOS KNOBS: UEFI ONLY (INSYDE)");
+        fwAttrEl.className = "gate-badge mono";
+      }
+      const note = fw.bios_attributes_note || bios.bios_attributes_note || bios.note;
+      if (note) fwAttrEl.title = String(note);
     }
 
     // 3. LVFS Firmware Status
@@ -1651,16 +1790,37 @@
         : `<div class="nvme-card"><span class="nvme-sub">No NVMe drives detected</span></div>`;
     }
 
-    // Network I/O
+    // Network I/O (Smart KB/s vs MB/s + live non-loopback interface)
     const net = hub.network || {};
     const linkTxt = net.link_state ? String(net.link_state).toUpperCase() : net.link_up ? "UP" : "DOWN";
-    setText("sys-net-iface", `${net.interface || "NIC"} · ${linkTxt}`);
-    setText("sys-net-rx", `${Number(net.rx_mb_s || 0).toFixed(2)} MB/s`);
-    setText("sys-net-tx", `${Number(net.tx_mb_s || 0).toFixed(2)} MB/s`);
+    const kindTxt = net.kind ? ` ${String(net.kind).toUpperCase()}` : "";
+    setText("sys-net-iface", `${net.interface || "NIC"} ·${kindTxt} ${linkTxt}`.replace(/\s+/g, " "));
+    const fmtNetRate = (kb, mb) => {
+      const k = kb != null ? Number(kb) : Number(mb || 0) * 1024;
+      if (k >= 1024) return `${(k / 1024).toFixed(2)} MB/s`;
+      return `${k.toFixed(1)} KB/s`;
+    };
+    setText("sys-net-rx", fmtNetRate(net.rx_kb_s, net.rx_mb_s));
+    setText("sys-net-tx", fmtNetRate(net.tx_kb_s, net.tx_mb_s));
 
-    // Battery ETA
+    // Battery Live Signed Power (+W Charging / -W Discharging / 0.0W AC Bypass) + PSys + ETA
     const eta = hub.battery_eta || {};
     setText("sys-bat-pct-badge", eta.percent != null ? `${Math.round(eta.percent)}%` : "--%");
+    const signedW = eta.signed_power_w != null ? Number(eta.signed_power_w) : Number(eta.battery_power_w || 0);
+    const stLbl = String(eta.state_label || eta.status || "AC Bypass");
+    const batPwrEl = document.getElementById("sys-bat-power-val");
+    if (batPwrEl) {
+      const isChg = stLbl.toLowerCase() === "charging" || signedW > 0.2;
+      const isDis = stLbl.toLowerCase() === "discharging" || signedW < -0.2;
+      batPwrEl.className = "sys-bat-power-line mono" + (isChg ? " charging" : isDis ? " discharging" : "");
+      if (isChg) {
+        setText("sys-bat-power-val", `+${Math.abs(signedW).toFixed(1)} W · CHARGING`);
+      } else if (isDis) {
+        setText("sys-bat-power-val", `-${Math.abs(signedW).toFixed(1)} W · DISCHARGING`);
+      } else {
+        setText("sys-bat-power-val", `0.0 W · ${stLbl.toUpperCase()}`);
+      }
+    }
     const mins = eta.minutes_remaining;
     if (eta.formatted) {
       setText("sys-bat-eta-val", eta.formatted);
@@ -1671,7 +1831,21 @@
     } else {
       setText("sys-bat-eta-val", eta.label || eta.status || "AC Plugged");
     }
-    setText("sys-bat-eta-sub", `${eta.status || "Nominal"} · BAT1 Telemetry`);
+    const psysTxt = eta.psys_w != null ? `PSys Wall: ${Number(eta.psys_w).toFixed(1)}W` : "PSys: --W";
+    setText("sys-bat-eta-sub", `${psysTxt} · ${eta.status || "BAT1"}`);
+
+    // GPU Wake Process Inspector in System Hub
+    const sysWake = Array.isArray(hub.gpu_wake_processes) ? hub.gpu_wake_processes : [];
+    const sysWakeEl = document.getElementById("sys-gpu-wake-pill");
+    if (sysWakeEl) {
+      sysWakeEl.classList.toggle("awake", sysWake.length > 0);
+      if (sysWake.length > 0) {
+        const names = sysWake.slice(0, 3).map((p) => `${p.name}(${p.pid})`).join(", ");
+        setText("sys-gpu-wake-pill", `dGPU HELD AWAKE: ${names}`);
+      } else {
+        setText("sys-gpu-wake-pill", "dGPU: 0.0W D3COLD (0 wake apps)");
+      }
+    }
 
     // Process Table
     renderSystemProcesses(hub.processes || []);
@@ -1766,8 +1940,291 @@
     ],
   };
 
+  const CPU_PLAYBOOKS = {
+    intel_275hx: {
+      title: "INTEL CORE ULTRA 9 275HX — TUNING PLAYBOOK",
+      meta: "ARROW LAKE-HX · 8P + 16E · 5.4 GHz",
+      notes: [
+        "<strong>DLVR &amp; Thermal Behavior:</strong> 275HX uses per-core Digital Linear Voltage Regulators. Even with Secure Boot ON, <strong>PL1/PL2/PL4</strong> and hardware-native <strong>Intel DTT TCC Offset (85–90°C)</strong> eliminate 100°C throttling without losing burst snap.",
+        "<strong>Favored Silicon &amp; Uncore:</strong> Cores <code>P01</code> &amp; <code>P05</code> (★) are 5.4 GHz bins. Raising <strong>L3 Cache/Ring (MSR 0x620)</strong> or tuning <strong>Intel iGPU clocks</strong> (works live with Secure Boot ON) boosts 1% low responsiveness.",
+      ],
+      recipes: [
+        { name: "275HX Cool Daily & Whisper", spec: "PL1 65W · PL2 115W · TCC 85°C · P-Max 5.0G · Bal-Pwr", desc: "Ideal for coding, browsing & quiet fan curves with sub-80°C peak thermals.", preset: "275hx_cool_daily", danger: false },
+        { name: "275HX Gaming Balanced Sweet-Spot", spec: "PL1 95W · PL2 150W · PL4 291W · TCC 88°C · HWP ON", desc: "Maximizes GPU thermal headroom in combined 140W RTX + CPU gaming loads.", preset: "275hx_gaming_balanced", danger: false },
+        { name: "275HX Max All-Core Benchmark", spec: "PL1 145W · PL2 190W · PL4 320W · TCC 95°C · Perf", desc: "Unlocks sustained Cinebench / Blender rendering throughput (pair with Turbo fans).", preset: "275hx_max_bench", danger: true },
+      ],
+    },
+    intel_14900hx: {
+      title: "INTEL CORE i9-14900HX / i7-14700HX — TUNING PLAYBOOK",
+      meta: "RAPTOR LAKE-HX · 8P + 16E · 5.8 GHz",
+      notes: [
+        "<strong>Voltage &amp; Thermal Headroom:</strong> 14900HX / 14700HX respond dramatically to <strong>PL1 90–110W + TCC 88°C</strong>. On unlocked BIOS with Secure Boot OFF, FIVR undervolts of <strong>-80mV to -125mV (P-Core)</strong> and <strong>-60mV (Ring)</strong> cut 20W+ at identical 5.2+ GHz all-core clocks.",
+        "<strong>Esports Optimization:</strong> Pin games to P-Cores in <code>SYSTEM</code> and set <strong>HWP EPP = Performance</strong> with P-Max 5.2 GHz for flat frame pacing.",
+      ],
+      recipes: [
+        { name: "14900HX Cool Daily (75W)", spec: "PL1 75W · PL2 125W · TCC 85°C · HWP ON", desc: "Tames Raptor Lake burst heat for whisper-quiet daily productivity.", customCpu: { pl1_w: 75, pl2_w: 125, tau_s: 28 }, tempCpu: 85, danger: false },
+        { name: "14900HX Gaming Sweet-Spot (105W)", spec: "PL1 105W · PL2 155W · TCC 88°C · Perf", desc: "Sustains high P-Core gaming clocks while leaving full chassis headroom for the dGPU.", customCpu: { pl1_w: 105, pl2_w: 155, tau_s: 56 }, tempCpu: 88, danger: false },
+        { name: "14900HX Max Render (157W)", spec: "PL1 157W · PL2 190W · TCC 95°C · Max Perf", desc: "Full 24-core Cinebench / compile wattage ceiling.", customCpu: { pl1_w: 157, pl2_w: 190, tau_s: 56 }, tempCpu: 95, danger: true },
+      ],
+    },
+    amd_7945hx: {
+      title: "AMD RYZEN 9 7945HX / 9955HX — TUNING PLAYBOOK",
+      meta: "ZEN 4 / ZEN 5 · DUAL-CCD 16C/32T",
+      notes: [
+        "<strong>Dual-CCD Thermal &amp; EPP Control:</strong> Dragon Range / Fire Range 16-core chips use <code>amd-pstate-epp</code> and <code>k10temp</code> (Tctl/Tdie). Capping PPT to <strong>75–90W</strong> in gaming keeps Tdie under 82°C with almost zero FPS loss.",
+        "<strong>Curve Optimizer &amp; Affinity:</strong> Pair <code>ryzenadj</code> PPT/Tctl limits with <strong>CCD0 pinning</strong> in <code>SYSTEM</code> to eliminate cross-CCD L3 latency spikes in competitive shooters.",
+      ],
+      recipes: [
+        { name: "Ryzen HX Cool Silent (55W)", spec: "EPP Balance-Power · Boost ON · Quiet Fans", desc: "Sub-72°C silent coding & battery-friendly desktop operation.", customCpu: { pl1_w: 55, pl2_w: 80, tau_s: 28 }, tempCpu: 82, danger: false },
+        { name: "Ryzen HX Gaming Sweet-Spot (85W)", spec: "85W Sustained · EPP Performance · 86°C", desc: "Optimal Zen 4/5 efficiency curve leaving maximum cooling for dGPU.", customCpu: { pl1_w: 85, pl2_w: 115, tau_s: 56 }, tempCpu: 86, danger: false },
+        { name: "Ryzen HX All-Core Max (130W)", spec: "130W Max PPT · Performance Governor", desc: "Unleashes all 32 threads for compilation and rendering.", customCpu: { pl1_w: 130, pl2_w: 150, tau_s: 56 }, tempCpu: 94, danger: true },
+      ],
+    },
+    amd_hx370: {
+      title: "AMD RYZEN AI 9 HX 370 / 8945HS — TUNING PLAYBOOK",
+      meta: "STRIX / HAWK POINT · MONOLITHIC + RDNA 3.5 iGPU",
+      notes: [
+        "<strong>High-Efficiency Monolithic SoC:</strong> Strix Point (4 Zen 5 + 8 Zen 5c) &amp; Hawk Point shine between <strong>35W and 65W</strong>. Beyond 70W, power scaling flattens rapidly while fan noise doubles.",
+        "<strong>iGPU Tuning:</strong> Use <strong>OC → EXPERT → iGPU Clock Tuner</strong> to raise Radeon 890M/780M DPM floors for ultra-smooth handheld/unplugged gaming.",
+      ],
+      recipes: [
+        { name: "HX 370 Ultra-Battery (28W)", spec: "28W Sustained · EPP Power · Silent", desc: "All-day unplugged battery life with cool palm rests.", customCpu: { pl1_w: 28, pl2_w: 40, tau_s: 20 }, tempCpu: 78, danger: false },
+        { name: "HX 370 Balanced Gaming (54W)", spec: "54W Sustained · 65W Burst · 85°C", desc: "Peak performance-per-watt sweet spot for Zen 5 + RDNA 3.5.", customCpu: { pl1_w: 54, pl2_w: 65, tau_s: 40 }, tempCpu: 85, danger: false },
+        { name: "HX 370 Max Performance (80W)", spec: "80W Sustained · Performance EPP", desc: "Maximum sustained compute & iGPU shared-budget ceiling.", customCpu: { pl1_w: 80, pl2_w: 90, tau_s: 56 }, tempCpu: 92, danger: true },
+      ],
+    },
+  };
+
+  const GPU_PLAYBOOKS = {
+    nv_rtx50: {
+      title: "NVIDIA RTX 5070 Ti / 5080 / 5090 MOBILE — PLAYBOOK",
+      meta: "BLACKWELL · GDDR7 · 140–175W TGP",
+      notes: [
+        "<strong>GDDR7 &amp; Core Offsets:</strong> Blackwell GDDR7 routinely clocks <strong>+1500 to +2000 MHz</strong> (always verify VRAM GB/s in <code>STRESS &amp; BENCH</code> — GDDR7 ECC silently retries before crashing!). Core offsets typically land at <strong>+250 to +350 MHz</strong>.",
+        "<strong>V/F Curve Undervolting:</strong> Flattening at <strong>875mV @ 2650 MHz</strong> saves 25–30W; <strong>925mV @ 2820 MHz</strong> beats stock by +10–14% under 140W TGP.",
+      ],
+      recipes: [
+        { name: "Blackwell Cool Efficiency UV (875mV)", spec: "875mV @ 2650 MHz Flatten · +1500 GDDR7 · 115W · 80°C", desc: "Whisper-quiet 1440p/1600p gaming with ~10°C cooler GPU & zero power bounce.", preset: "rtx_uv_875", danger: false },
+        { name: "Blackwell Balanced UV+OC (925mV)", spec: "925mV @ 2820 MHz Flatten · +2000 GDDR7 · 140W · 83°C", desc: "Community gold-standard 140W gaming curve: higher sustained clocks & flatter frame times.", preset: "rtx_uv_925", danger: false },
+        { name: "Blackwell Max Benchmark OC", spec: "+275 MHz Core · +2000 GDDR7 · 140W TGP · 86°C Cap", desc: "Full Blackwell boost ceiling for 3D benchmarks & peak FPS runs.", preset: "rtx_max_oc", danger: true },
+      ],
+    },
+    nv_rtx40_hi: {
+      title: "NVIDIA RTX 4080 / 4090 MOBILE — ADA PLAYBOOK",
+      meta: "ADA LOVELACE · 12–16GB GDDR6 · 150–175W",
+      notes: [
+        "<strong>Ada Efficiency King:</strong> RTX 4080/4090 Mobile scale cleanly with <strong>+150 to +225 MHz Core</strong> and <strong>+800 to +1200 MHz GDDR6</strong>. Keep GPU Thermal Guard at 83°C to avoid the 87°C Ada thermal throttle wall.",
+        "<strong>900mV Sweet-Spot:</strong> Flattening the V/F curve near <strong>900–925mV</strong> eliminates TGP bouncing at 150–175W and drops hotspot temps by ~8°C.",
+      ],
+      recipes: [
+        { name: "RTX 4080/4090 Whisper UV", spec: "+120 Core · +600 VRAM · 125W TGP · 80°C", desc: "Cool & quiet high-refresh gaming without jet-engine fans.", customGpu: { core_offset_mhz: 120, mem_offset_mhz: 600, power_limit_w: 125 }, tempGpu: 80, danger: false },
+        { name: "RTX 4080/4090 Balanced Gaming OC", spec: "+180 Core · +1000 VRAM · 150W TGP · 83°C", desc: "Daily driver OC verified across AAA ray-traced titles.", customGpu: { core_offset_mhz: 180, mem_offset_mhz: 1000, power_limit_w: 150 }, tempGpu: 83, danger: false },
+        { name: "RTX 4080/4090 Max 175W Bench", spec: "+225 Core · +1200 VRAM · Max TGP · 86°C", desc: "Peak Ada Lovelace compute & 3D benchmark profile.", customGpu: { core_offset_mhz: 225, mem_offset_mhz: 1200, power_limit_w: 175 }, tempGpu: 86, danger: true },
+      ],
+    },
+    nv_rtx40_mid: {
+      title: "NVIDIA RTX 4060 / 4070 MOBILE — ADA PLAYBOOK",
+      meta: "ADA LOVELACE · 8GB GDDR6 · 100–140W",
+      notes: [
+        "<strong>Voltage-Limited Past 105W:</strong> RTX 4060/4070 Mobile hit Ada's ~1.0V voltage ceiling around <strong>100–105W</strong> — extra TGP beyond 115W rarely adds FPS! Focus on <strong>+180–240 MHz Core</strong> and <strong>+800–1000 MHz VRAM</strong>.",
+        "<strong>D3cold Battery Rule:</strong> Keep HELION's Mesa iGPU compositing pin active so your RTX 4060/4070 stays at 0.0W D3cold off-charger.",
+      ],
+      recipes: [
+        { name: "RTX 4060/4070 Silent 85W", spec: "+135 Core · +500 VRAM · 85W TGP · 78°C", desc: "92% of stock FPS at dramatically lower noise and heat.", customGpu: { core_offset_mhz: 135, mem_offset_mhz: 500, power_limit_w: 85 }, tempGpu: 78, danger: false },
+        { name: "RTX 4060/4070 Sweet-Spot 105W", spec: "+195 Core · +900 VRAM · 105W TGP · 82°C", desc: "Optimal Ada voltage-ceiling curve for 1440p gaming.", customGpu: { core_offset_mhz: 195, mem_offset_mhz: 900, power_limit_w: 105 }, tempGpu: 82, danger: false },
+        { name: "RTX 4060/4070 Max Boost", spec: "+240 Core · +1100 VRAM · 130W TGP · 85°C", desc: "Maximum boost headroom for benchmarks.", customGpu: { core_offset_mhz: 240, mem_offset_mhz: 1100, power_limit_w: 130 }, tempGpu: 85, danger: true },
+      ],
+    },
+    amd_rx7000: {
+      title: "AMD RADEON RX 7700S / 7900M — RDNA 3 PLAYBOOK",
+      meta: "AMDGPU DRM · RDNA 3 · SMARTSHIFT",
+      notes: [
+        "<strong>Native Linux `amdgpu` Stack:</strong> RDNA 3 mobile GPUs expose power cap (<code>power1_cap</code>), edge/junction thermals, and DPM performance levels directly via open-source Linux sysfs — zero proprietary driver needed.",
+        "<strong>SmartShift Balance:</strong> Keep CPU PL1 reasonable (65–85W) so AMD SmartShift routes maximum thermal & power budget to the Radeon dGPU in GPU-bound titles.",
+      ],
+      recipes: [
+        { name: "Radeon Quiet Efficiency", spec: "90W Cap · Balanced DPM · 80°C Target", desc: "Quiet 1080p/1440p gaming with low junction temps.", customGpu: { core_offset_mhz: 0, mem_offset_mhz: 0, power_limit_w: 90 }, tempGpu: 80, danger: false },
+        { name: "Radeon High Performance", spec: "130W Cap · High DPM · 85°C Target", desc: "Sustained high-TGP RDNA 3 gaming performance.", customGpu: { core_offset_mhz: 0, mem_offset_mhz: 0, power_limit_w: 130 }, tempGpu: 85, danger: false },
+      ],
+    },
+  };
+
+  function autoSelectHardwarePlaybooks(cpuModel, gpuName) {
+    const c = String(cpuModel || "").toLowerCase();
+    const g = String(gpuName || "").toLowerCase();
+    let ck = "intel_275hx";
+    if (c.includes("7945hx") || c.includes("9955hx") || c.includes("7845hx")) ck = "amd_7945hx";
+    else if (c.includes("ryzen") || c.includes("amd")) ck = "amd_hx370";
+    else if (c.includes("14900") || c.includes("14700") || c.includes("13900") || c.includes("13700")) ck = "intel_14900hx";
+
+    let gk = "nv_rtx50";
+    if (g.includes("radeon") || g.includes("rx ")) gk = "amd_rx7000";
+    else if (g.includes("4080") || g.includes("4090")) gk = "nv_rtx40_hi";
+    else if (g.includes("4060") || g.includes("4070") || g.includes("4050")) gk = "nv_rtx40_mid";
+
+    state.pbCpuKey = ck;
+    state.pbGpuKey = gk;
+    state.pbAutoDetected = true;
+    const cSel = document.getElementById("pb-cpu-select");
+    const gSel = document.getElementById("pb-gpu-select");
+    if (cSel) cSel.value = ck;
+    if (gSel) gSel.value = gk;
+    renderHardwarePlaybooks();
+  }
+
+  function renderHardwarePlaybooks() {
+    const cpuPb = CPU_PLAYBOOKS[state.pbCpuKey] || CPU_PLAYBOOKS.intel_275hx;
+    const gpuPb = GPU_PLAYBOOKS[state.pbGpuKey] || GPU_PLAYBOOKS.nv_rtx50;
+
+    setText("pb-cpu-title", cpuPb.title);
+    setText("pb-cpu-meta", cpuPb.meta);
+    const cn = document.getElementById("pb-cpu-notes");
+    if (cn) cn.innerHTML = cpuPb.notes.map((p) => `<p>${p}</p>`).join("");
+    const cr = document.getElementById("pb-cpu-recipes");
+    if (cr) {
+      cr.innerHTML = cpuPb.recipes
+        .map(
+          (r, idx) => `<div class="recipe-card${r.danger ? " danger-border" : ""}">
+            <div class="rc-info">
+              <div class="rc-head"><span>${escapeHtml(r.name)}</span><span class="mono rc-spec">${escapeHtml(r.spec)}</span></div>
+              <p>${escapeHtml(r.desc)}</p>
+            </div>
+            <button class="action-btn ${r.danger ? "danger" : "primary"} mini-btn" data-pbapply-cpu="${idx}">APPLY THIS RECIPE</button>
+          </div>`
+        )
+        .join("");
+      cr.querySelectorAll("[data-pbapply-cpu]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const r = cpuPb.recipes[Number(btn.getAttribute("data-pbapply-cpu"))];
+          if (!r) return;
+          if (r.preset) {
+            await apiAction("apply_community_preset", { preset: r.preset });
+          } else if (r.customCpu) {
+            await apiAction("set_cpu_oc", r.customCpu);
+            if (r.tempCpu) await apiAction("set_temp_limits", { cpu_max_temp_c: r.tempCpu }, true);
+          }
+          await pollTelemetry();
+        });
+      });
+    }
+
+    setText("pb-gpu-title", gpuPb.title);
+    setText("pb-gpu-meta", gpuPb.meta);
+    const gn = document.getElementById("pb-gpu-notes");
+    if (gn) gn.innerHTML = gpuPb.notes.map((p) => `<p>${p}</p>`).join("");
+    const gr = document.getElementById("pb-gpu-recipes");
+    if (gr) {
+      gr.innerHTML = gpuPb.recipes
+        .map(
+          (r, idx) => `<div class="recipe-card${r.danger ? " danger-border" : ""}">
+            <div class="rc-info">
+              <div class="rc-head"><span>${escapeHtml(r.name)}</span><span class="mono rc-spec">${escapeHtml(r.spec)}</span></div>
+              <p>${escapeHtml(r.desc)}</p>
+            </div>
+            <button class="action-btn ${r.danger ? "danger" : "cyan-btn"} mini-btn" data-pbapply-gpu="${idx}">APPLY THIS RECIPE</button>
+          </div>`
+        )
+        .join("");
+      gr.querySelectorAll("[data-pbapply-gpu]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const r = gpuPb.recipes[Number(btn.getAttribute("data-pbapply-gpu"))];
+          if (!r) return;
+          if (r.preset) {
+            await apiAction("apply_community_preset", { preset: r.preset });
+          } else if (r.customGpu) {
+            await apiAction("set_gpu_oc", r.customGpu);
+            if (r.tempGpu) await apiAction("set_temp_limits", { gpu_max_temp_c: r.tempGpu }, true);
+          }
+          await pollTelemetry();
+        });
+      });
+    }
+  }
+
+  function renderBenchStress(bs) {
+    if (!bs || typeof bs !== "object") return;
+    const running = Boolean(bs.running);
+    const tgt = String(bs.target || "cpu").toLowerCase();
+    const live = bs.live || {};
+    const res = bs.result || {};
+    const phase = String(bs.phase || (running ? "running" : "idle")).toUpperCase();
+    const pct = Math.max(0, Math.min(100, Number(bs.progress_pct) || 0));
+
+    setBar("bench-progress-bar", pct);
+    const pBadge = document.getElementById("bench-phase-badge");
+    if (pBadge) {
+      setText("bench-phase-badge", `${tgt.toUpperCase()} // ${phase}`);
+      pBadge.className = "gate-badge mono " + (phase === "COMPLETE" ? "ok" : running ? "cyan" : phase === "ERROR" ? "err" : "");
+    }
+    setText(
+      "bench-elapsed-meta",
+      `${Number(bs.elapsed_sec || 0).toFixed(1)}s · ${Number(live.errors || 0)} ERRORS · ${Math.round(pct)}%`
+    );
+
+    const logEl = document.getElementById("bench-console-log");
+    if (logEl && Array.isArray(bs.logs) && bs.logs.length) {
+      logEl.textContent = bs.logs.join("\n");
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    const cpuStart = document.getElementById("btn-bench-cpu-start");
+    const cpuStop = document.getElementById("btn-bench-cpu-stop");
+    const gpuStart = document.getElementById("btn-bench-gpu-start");
+    const gpuStop = document.getElementById("btn-bench-gpu-stop");
+    if (cpuStart) cpuStart.disabled = running;
+    if (gpuStart) gpuStart.disabled = running;
+    if (cpuStop) cpuStop.disabled = !(running && tgt === "cpu");
+    if (gpuStop) gpuStop.disabled = !(running && tgt === "gpu");
+
+    if (tgt === "cpu") {
+      if (res.single_score != null) setText("bcpu-single", String(Math.round(res.single_score)));
+      if (res.multi_score != null) setText("bcpu-multi", String(Math.round(res.multi_score)));
+      const gf = res.peak_gflops != null ? res.peak_gflops : live.score_rate;
+      if (gf != null && Number(gf) > 0) setText("bcpu-gflops", `${Number(gf).toFixed(1)} GFLOP/s`);
+      const clk = res.avg_clock_mhz != null ? res.avg_clock_mhz : live.clock_mhz;
+      if (clk != null && Number(clk) > 0) setText("bcpu-clock", `${Math.round(clk)} MHz`);
+      const tmp = res.peak_temp_c != null ? res.peak_temp_c : live.temp_c;
+      const pwr = res.avg_power_w != null ? res.avg_power_w : live.power_w;
+      if (tmp != null && Number(tmp) > 0) {
+        setText("bcpu-temppwr", `${formatTemp(tmp, 1)} · ${pwr != null ? Number(pwr).toFixed(0) + "W" : "--W"}`);
+      }
+      const ok = res.checksum_ok !== undefined ? res.checksum_ok : live.checksum_ok;
+      setText("bcpu-chk", ok === false ? "FAIL" : running ? "VERIFYING..." : phase === "COMPLETE" ? "PASS" : "STANDBY");
+    } else if (tgt === "gpu") {
+      if (res.gpu_score != null) setText("bgpu-score", String(Math.round(res.gpu_score)));
+      const tf = res.compute_tflops != null ? res.compute_tflops : live.score_rate;
+      if (tf != null && Number(tf) > 0) setText("bgpu-tflops", `${Number(tf).toFixed(2)} TFLOP/s`);
+      if (res.vram_gb_s != null) setText("bgpu-vram", `${Number(res.vram_gb_s).toFixed(1)} GB/s`);
+      const clk = res.peak_clock_mhz != null ? res.peak_clock_mhz : live.clock_mhz;
+      if (clk != null && Number(clk) > 0) setText("bgpu-clock", `${Math.round(clk)} MHz`);
+      const tmp = res.peak_temp_c != null ? res.peak_temp_c : live.temp_c;
+      const pwr = res.peak_power_w != null ? res.peak_power_w : live.power_w;
+      if (tmp != null && Number(tmp) > 0) {
+        setText("bgpu-temppwr", `${formatTemp(tmp, 1)} · ${pwr != null ? Number(pwr).toFixed(0) + "W" : "--W"}`);
+      }
+      const ok = res.checksum_ok !== undefined ? res.checksum_ok : live.checksum_ok;
+      setText("bgpu-chk", ok === false ? "FAIL" : running ? "VERIFYING..." : phase === "COMPLETE" ? "PASS" : "STANDBY");
+    }
+
+    if (running) {
+      if (!state.benchPollTimer) {
+        state.benchPollTimer = setInterval(pollBenchStressStatus, 750);
+      }
+    } else if (state.benchPollTimer) {
+      clearInterval(state.benchPollTimer);
+      state.benchPollTimer = null;
+    }
+  }
+
+  async function pollBenchStressStatus() {
+    const res = await apiAction("get_bench_stress_status", {}, true);
+    if (res && res.ok && res.result) {
+      renderBenchStress(res.result);
+    }
+  }
+
   function switchManualTab(tab) {
-    const valid = ["guide", "playbook", "recovery"];
+    const valid = ["guide", "playbook", "security", "recovery"];
     const next = valid.includes(tab) ? tab : "guide";
     state.manualTab = next;
     document.querySelectorAll("#manual-subtabs .seg-btn").forEach((b) => {
@@ -1775,6 +2232,7 @@
     });
     document.getElementById("manual-pane-guide")?.classList.toggle("active", next === "guide");
     document.getElementById("manual-pane-playbook")?.classList.toggle("active", next === "playbook");
+    document.getElementById("manual-pane-security")?.classList.toggle("active", next === "security");
     document.getElementById("manual-pane-recovery")?.classList.toggle("active", next === "recovery");
   }
 
@@ -2314,8 +2772,8 @@
       btn.addEventListener("click", () => switchView(btn.getAttribute("data-view")));
     });
 
-    // Quick profile bar + Dial detent strip
-    document.querySelectorAll("[data-profile]").forEach((btn) => {
+    // Quick profile bar + Dial detent strip (strictly buttons — NEVER match <body data-profile>!)
+    document.querySelectorAll("button[data-profile]").forEach((btn) => {
       btn.addEventListener("click", () => selectProfile(btn.getAttribute("data-profile")));
     });
 
@@ -3259,6 +3717,140 @@
         "https://www.acer.com/us-en/support/product-support/PHN16-73/downloads";
       await apiAction("open_url", { url });
     });
+    onClick("btn-bios-reboot-uefi", () => {
+      document.getElementById("bios-uefi-confirm-bar")?.classList.remove("hidden");
+    });
+    onClick("btn-bios-uefi-confirm-no", () => {
+      document.getElementById("bios-uefi-confirm-bar")?.classList.add("hidden");
+    });
+    onClick("btn-bios-uefi-confirm-yes", async () => {
+      document.getElementById("bios-uefi-confirm-bar")?.classList.add("hidden");
+      await apiAction("reboot_to_uefi", { confirm: true });
+    });
+
+    // OC -> EXPERT: "Why are MSR / Undervolt locked?" jump to Manual -> Secure Boot & UVP
+    onClick("btn-explain-msr-lock", () => {
+      switchView("manual");
+      switchManualTab("security");
+    });
+    onClick("btn-sec-goto-uefi", () => {
+      switchView("drivers");
+      requestAnimationFrame(() => {
+        document.getElementById("bios-firmware-card")?.scrollIntoView({ behavior: "smooth", block: "center" });
+      });
+    });
+
+    // Multi-Hardware Playbook selectors
+    document.getElementById("pb-cpu-select")?.addEventListener("change", (ev) => {
+      state.pbCpuKey = ev.target.value;
+      renderHardwarePlaybooks();
+    });
+    document.getElementById("pb-gpu-select")?.addEventListener("change", (ev) => {
+      state.pbGpuKey = ev.target.value;
+      renderHardwarePlaybooks();
+    });
+
+    // OC -> EXPERT: iGPU Clock OC & Uncore Cache/Ring OC
+    bindSliderLive("oc-igpu-min", "val-oc-igpu-min", " MHz", () => (state.slidersDirty.igpuOc = true));
+    bindSliderLive("oc-igpu-max", "val-oc-igpu-max", " MHz", () => (state.slidersDirty.igpuOc = true));
+    bindSliderLive("oc-igpu-boost", "val-oc-igpu-boost", " MHz", () => (state.slidersDirty.igpuOc = true));
+    onClick("btn-apply-igpu-oc", async () => {
+      let min_mhz = Number(document.getElementById("oc-igpu-min")?.value || 300);
+      let max_mhz = Number(document.getElementById("oc-igpu-max")?.value || 2000);
+      let boost_mhz = Number(document.getElementById("oc-igpu-boost")?.value || max_mhz);
+      if (min_mhz > max_mhz) max_mhz = min_mhz;
+      await apiAction("set_igpu_oc", { min_mhz, max_mhz, boost_mhz });
+      state.slidersDirty.igpuOc = false;
+      await pollTelemetry();
+    });
+
+    const bindRingRatio = (id, lbl) => {
+      const s = document.getElementById(id);
+      if (!s) return;
+      s.addEventListener("input", () => {
+        state.slidersDirty.uncoreOc = true;
+        const r = Number(s.value);
+        setText(lbl, `${r}x (${(r / 10).toFixed(1)}G)`);
+      });
+    };
+    bindRingRatio("oc-ring-min", "val-oc-ring-min");
+    bindRingRatio("oc-ring-max", "val-oc-ring-max");
+    bindSliderSigned("oc-uncore-ring-mv", "val-oc-uncore-ring-mv", " mV", () => (state.slidersDirty.uncoreOc = true));
+    bindSliderSigned("oc-uncore-sa-mv", "val-oc-uncore-sa-mv", " mV", () => (state.slidersDirty.uncoreOc = true));
+    bindSliderSigned("oc-uncore-igpu-mv", "val-oc-uncore-igpu-mv", " mV", () => (state.slidersDirty.uncoreOc = true));
+    onClick("btn-apply-uncore-oc", async () => {
+      if (!state.ocExpertArmed) {
+        toast("Arm EXPERT INTERLOCK before applying MSR 0x620 / Uncore OC", "warn");
+        return;
+      }
+      await apiAction("set_uncore_oc", {
+        ring_min_ratio: Number(document.getElementById("oc-ring-min")?.value || 8),
+        ring_max_ratio: Number(document.getElementById("oc-ring-max")?.value || 44),
+        ring_mv: Number(document.getElementById("oc-uncore-ring-mv")?.value || 0),
+        sa_mv: Number(document.getElementById("oc-uncore-sa-mv")?.value || 0),
+        igpu_mv: Number(document.getElementById("oc-uncore-igpu-mv")?.value || 0),
+        confirm: true,
+      });
+      state.slidersDirty.uncoreOc = false;
+      await pollTelemetry();
+    });
+
+    // OC -> STRESS & BENCH controls
+    document.querySelectorAll("#bench-cpu-mode-pills [data-bcpumode]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.benchCpuMode = b.getAttribute("data-bcpumode");
+        document.querySelectorAll("#bench-cpu-mode-pills .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+        setText("btn-bench-cpu-start", state.benchCpuMode === "benchmark" ? "RUN CPU BENCHMARK" : "START CPU STRESS");
+      });
+    });
+    document.querySelectorAll("#bench-cpu-dur-pills [data-bcpudur]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.benchCpuDur = Number(b.getAttribute("data-bcpudur"));
+        document.querySelectorAll("#bench-cpu-dur-pills .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+      });
+    });
+    document.querySelectorAll("#bench-gpu-mode-pills [data-bgpumode]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.benchGpuMode = b.getAttribute("data-bgpumode");
+        document.querySelectorAll("#bench-gpu-mode-pills .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+        setText("btn-bench-gpu-start", state.benchGpuMode === "benchmark" ? "RUN GPU BENCHMARK" : "START GPU STRESS");
+      });
+    });
+    document.querySelectorAll("#bench-gpu-dur-pills [data-bgpuduration]").forEach((b) => {
+      b.addEventListener("click", () => {
+        state.benchGpuDur = Number(b.getAttribute("data-bgpuduration"));
+        document.querySelectorAll("#bench-gpu-dur-pills .seg-btn").forEach((x) => x.classList.toggle("active", x === b));
+      });
+    });
+    bindSliderLive("bench-cpu-threads", "val-bench-cpu-threads", " T");
+    bindSliderLive("bench-cpu-maxtemp", "val-bench-cpu-maxtemp", " °C");
+    bindSliderLive("bench-gpu-maxtemp", "val-bench-gpu-maxtemp", " °C");
+
+    onClick("btn-bench-cpu-start", async () => {
+      const res = await apiAction("start_bench_stress", {
+        target: "cpu",
+        mode: state.benchCpuMode,
+        duration_sec: state.benchCpuMode === "benchmark" ? 30 : state.benchCpuDur,
+        threads: Number(document.getElementById("bench-cpu-threads")?.value || 24),
+        max_temp_c: Number(document.getElementById("bench-cpu-maxtemp")?.value || 92),
+      });
+      if (res && res.ok && res.result) renderBenchStress(res.result);
+    });
+    onClick("btn-bench-gpu-start", async () => {
+      const res = await apiAction("start_bench_stress", {
+        target: "gpu",
+        mode: state.benchGpuMode,
+        duration_sec: state.benchGpuMode === "benchmark" ? 30 : state.benchGpuDur,
+        max_temp_c: Number(document.getElementById("bench-gpu-maxtemp")?.value || 85),
+      });
+      if (res && res.ok && res.result) renderBenchStress(res.result);
+    });
+    const stopBench = async () => {
+      const res = await apiAction("stop_bench_stress", {});
+      if (res && res.ok && res.result) renderBenchStress(res.result);
+    };
+    onClick("btn-bench-cpu-stop", stopBench);
+    onClick("btn-bench-gpu-stop", stopBench);
 
     initHelpTooltips();
   }
@@ -3479,6 +4071,8 @@
     if (gpuTurbine) gpuTurbine.setAnimationMode(state.settings.animation_mode || "smooth");
     syncSettingsUi();
     renderGuideTab("deck");
+    renderHardwarePlaybooks();
+    updateKineticDial(state.activeProfile || "balanced", true);
 
     const startView = params.get("view") || state.settings.startup_view || "cockpit";
     const startOcTab = params.get("octab") || params.get("tab") || "basic";
@@ -3494,6 +4088,9 @@
     } else if (focusAnchor === "percore" && startView === "overclock") {
       const pcEl = document.getElementById("oc-percore-card");
       if (pcEl) pcEl.scrollIntoView({ behavior: "instant", block: "end" });
+    } else if (focusAnchor === "uncore" && startView === "overclock") {
+      const ucEl = document.getElementById("oc-uncore-igpu-card");
+      if (ucEl) ucEl.scrollIntoView({ behavior: "instant", block: "center" });
     }
 
     window.addEventListener("resize", () => {
